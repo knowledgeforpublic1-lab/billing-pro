@@ -51,6 +51,23 @@ test('Pole Schedule location names update both invoice fields without requiring 
     assert.equal(a.invoiceData.feederName, 'Nawegaon');
 });
 
+test('Pole Schedule unit can change to Pair or Set without rewriting quantities, and finalized units stay locked', () => {
+    const a = app(); a.showToast = () => {};
+    let persisted = 0; a.persistPoleSchedulesToMasterFile = () => { persisted++; };
+    const index = a.poleSchedules['907'].materials.findIndex(item => !item.isSection && !item.isSpan);
+    const before = JSON.stringify(a.poleScheduleQuantities);
+    for (const unit of ['Pair', 'Set']) {
+        a.changePoleScheduleUnit(index, { target: { value: unit } });
+        assert.equal(a.poleSchedules['907'].materials[index].unit, unit);
+    }
+    assert.equal(JSON.stringify(a.poleScheduleQuantities), before);
+    assert.equal(persisted, 2);
+    a.isFinalized = true;
+    const target = { value: 'No.' }; a.changePoleScheduleUnit(index, { target });
+    assert.equal(target.value, 'Set');
+    assert.equal(a.poleSchedules['907'].materials[index].unit, 'Set');
+});
+
 test('schedule headings, material rows, sections and totals keep matching location columns', () => {
     const html = fs.readFileSync('index.html', 'utf8');
     const start = html.indexOf('class="table-responsive ps-table-scroll"');

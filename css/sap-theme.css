@@ -3759,6 +3759,18 @@ table.pro-table-typo th div {
 
 @media (min-width: 769px) { .sidebar .sidebar-mobile-entry { display: none !important; } }
 
+.ps-table-scroll .ps-unit-select {
+  width: 100%; min-width: 58px; padding: 3px 2px;
+  font: inherit; font-weight: 600;
+  color: var(--text-main, #172033); background: var(--bg-input, #fff);
+  border: 1px solid var(--border-subtle, #94a3b8); border-radius: 3px;
+}
+@media screen { .ps-table-scroll .print-only { display: none; } }
+@media print {
+  .ps-table-scroll .ps-unit-select { display: none !important; }
+  .ps-table-scroll .print-only { display: inline !important; }
+}
+
 /* Keep Pole Schedule quantities readable while typing, including Soft Comfort. */
 @media screen {
   html .ps-table-scroll table input.qty-input,

@@ -208,6 +208,7 @@ test('shared defaults preserve corrected Activity mapping across contractors, ne
     const first = create('contractor_A'); first.initializeContractorMappings();
     assert.equal(first.contractorMappingState.profiles.__shared_default__.dirty, false, 'Fresh defaults cannot block a newer cloud profile');
     first.activities['907'].materials[0].itemCode = 'CORRECT';
+    first.activities['907'].materials[0].unit = 'Pair';
     first.activities['907'].materials[0].sapItems = [{ code: 'CORRECT', qty: 2, manualQty: 50 }];
     first.captureContractorMapping(); await first.persistContractorMapping();
     first.selectedContractorId = 'contractor_B'; first.switchContractorMapping();
@@ -218,5 +219,6 @@ test('shared defaults preserve corrected Activity mapping across contractors, ne
     const next = create('contractor_C'); next.initializeContractorMappings();
     await next.loadContractorMapping(next.contractorMappingId());
     assert.equal(next.activities['907'].materials[0].itemCode, 'CORRECT');
+    assert.equal(next.activities['907'].materials[0].unit, 'Pair');
     assert.equal(next.activities['907'].materials[0].sapItems[0].qty, 2);
 });

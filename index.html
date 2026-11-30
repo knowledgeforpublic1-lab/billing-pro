@@ -105,7 +105,7 @@
         rel="stylesheet">
 
     <link rel="stylesheet" href="css/style.css?v=20261118_master_toggle5">
-<link rel="stylesheet" href="css/sap-theme.css?v=20261130_pole_qty_contrast">
+<link rel="stylesheet" href="css/sap-theme.css?v=20261130_pole_units">
 <link rel="stylesheet" href="css/daily-progress.css?v=20261128_v2">
 <link rel="stylesheet" href="css/daily-progress-dashboard-sheet.css?v=20261128_v2">
 </head>
@@ -1169,7 +1169,12 @@
                                                     SAP: {{ item.sapDescription }}
                                                 </div>
                                             </td>
-                                            <td class="text-center font-mono font-semibold">{{ item.unit }}</td>
+                                            <td class="text-center font-mono font-semibold">
+                                                <select :value="item.unit" @change="changePoleScheduleUnit(item.origIndex, $event)" :disabled="isFinalized" class="ps-unit-select no-print" title="Change Pole Schedule unit (No., Pair, Set, etc.)">
+                                                    <option v-for="unit in poleScheduleUnitOptions(item)" :key="unit" :value="unit">{{ unit }}</option>
+                                                </select>
+                                                <span class="print-only">{{ item.unit }}</span>
+                                            </td>
 
                                             <!-- Dynamic Location Quantity Input Cells (with Formula Calculations & Excel Key Nav) -->
                                             <td v-for="(loc, lIdx) in getPoleScheduleLocations()" :key="lIdx" class="text-right">
@@ -5153,13 +5158,13 @@
     <script defer src="js/stock-identity.js?v=20261124_stock_identity"></script>
     <script defer src="js/billing.js?v=20261130_invoice_locations"></script>
     <script defer src="js/mapping.js?v=20261114_contractor_mapping"></script>
-    <script defer src="js/contractor-mapping.js?v=20261130_mapping_defaults"></script>
+    <script defer src="js/contractor-mapping.js?v=20261130_mapping_units"></script>
     <script defer src="js/reco-layout.js?v=20261114_reco_header"></script>
     <script defer src="js/reco-filters.js?v=20261114_reco_filter_fix"></script>
     <script defer src="js/reco-units.js?v=20261114_conductor_km"></script>
     <script defer src="js/views.js?v=20261117_entry_performance"></script>
     <script defer src="js/export.js?v=20261114_conductor_km"></script>
-    <script defer src="js/pole-schedule.js?v=20261130_invoice_locations"></script>
+    <script defer src="js/pole-schedule.js?v=20261130_edit_units"></script>
     <script defer src="js/stock-importer.js?v=20261124_stock_identity"></script>
     <script defer src="js/old-reco-importer.js?v=20261118_review4"></script>
 

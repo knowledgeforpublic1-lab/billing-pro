@@ -2,7 +2,7 @@
 (function () {
     const clone = value => JSON.parse(JSON.stringify(value));
     const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj || {}, key);
-    const fields = ['itemCode', 'sapDescription', 'sapUom', 'docHeader', 'sapItems', 'activityMaterialNo'];
+    const fields = ['itemCode', 'sapDescription', 'sapUom', 'docHeader', 'sapItems', 'activityMaterialNo', 'unit'];
     function rowsFor(groups, visit) {
         Object.entries(groups || {}).forEach(([schedule, group]) => {
             const seen = {};
@@ -20,7 +20,7 @@
         fields.forEach(field => {
             if (row[field] !== undefined) out[field] = clone(row[field]);
             else if (field === 'sapItems') out[field] = [];
-            else if (field !== 'activityMaterialNo') out[field] = '';
+            else if (field !== 'activityMaterialNo' && field !== 'unit') out[field] = '';
         });
         // Fixed reconciliation quantities belong to the bill, not a reusable SAP mapping.
         if (out.sapItems) out.sapItems.forEach(s => { delete s.manualQty; delete s.isManual; });
@@ -127,6 +127,12 @@
                     // A custom row without a saved mapping for this contractor must
                     // not inherit the previous contractor's SAP codes.
                     fields.forEach(field => {
+                        if (field === 'unit') {
+                            // Profiles saved before editable units have no unit field.
+                            const savedUnit = value?.unit ?? base?.[key]?.unit;
+                            if (savedUnit !== undefined) row.unit = savedUnit;
+                            return;
+                        }
                         if (value && own(value, field)) row[field] = clone(value[field]);
                         else if (field === 'activityMaterialNo') delete row[field];
                         else if (field === 'sapItems') row[field] = [];
