@@ -519,8 +519,14 @@ window.SyncModule = {
         this._isStartingNewBill = true;
         try {
             this.showToast('Saving current bill before starting new...', '⏳');
-            try { await this.syncToMongoNow({ manual: true, force: true }); } catch(e) { console.warn(e); }
+            try {
+                if (await this.syncToMongoNow({ manual: true, force: true }) === false) {
+                    this.showToast('Current bill cloud save pending hai. Naya bill banane se pehle save complete karein; mapping aur entries safe hain.', '⚠️');
+                    return false;
+                }
+            } catch(e) { this.showToast('Current bill save nahi hua: ' + e.message, '⚠️'); return false; }
 
+            if (window.BillingSharedMappingDefaults && typeof this.loadContractorMapping === 'function') await this.loadContractorMapping(this.contractorMappingId());
             if (typeof this.resetAllManualDataKeepMapping === 'function') {
                 this.resetAllManualDataKeepMapping();
             } else {
@@ -756,9 +762,15 @@ window.SyncModule = {
         const newBillId = 'bill_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
 
         this.showToast('Saving current bill before creating new...', '⏳');
-        try { await this.syncToMongoNow({ manual: true, force: true }); } catch(e) {}
+        try {
+            if (await this.syncToMongoNow({ manual: true, force: true }) === false) {
+                this.showToast('Current bill cloud save pending hai. Naya bill banane se pehle save complete karein; mapping aur entries safe hain.', '⚠️');
+                return false;
+            }
+        } catch(e) { this.showToast('Current bill save nahi hua: ' + e.message, '⚠️'); return false; }
 
         // Reset all manual values (quantities, extra items, calculator, invoice) while keeping all SAP mappings intact
+        if (window.BillingSharedMappingDefaults && typeof this.loadContractorMapping === 'function') await this.loadContractorMapping(this.contractorMappingId());
         this.resetAllManualDataKeepMapping({ resetLocations: true });
 
         if (!this.projectMeta) this.projectMeta = {};
@@ -1177,6 +1189,10 @@ window.SyncModule = {
             delete c.savedAt; delete c.baseRev;
             // Transport-only fields are absent from local snapshots.
             delete c.dataId; delete c.force;
+            // Reusable contractor profiles have their own cloud save. Their
+            // acknowledgements/timestamps are not edits to this bill; actual
+            // SAP assignments remain hashed in activities and poleSchedules.
+            delete c.contractorMappingState;
             // Object insertion order is not a change to bill contents.
             const canonical = value => {
                 if (value && typeof value.toJSON === 'function') return canonical(value.toJSON());
@@ -1252,16 +1268,18 @@ window.SyncModule = {
         if (this.authReady === false || (this.authReady === true && !this.isPortalUnlocked)) return false;
         const manual = !!(opts && opts.manual);
         const force = !!(opts && opts.force);
-        if (this.cloudConflict) {
-            this.syncStatus = 'error';
-            if (manual) this.showToast('Local aur cloud dono par changes hain. Conflict resolve hone tak cloud save roka gaya hai.', '⚠️');
-            return false;
-        }
         if (manual && typeof this.persistContractorMapping === 'function' && this.contractorMappingId()) {
             if (await this.persistContractorMapping(false) === false) {
                 this.syncStatus = 'error';
                 return false;
             }
+        }
+        // Contractor defaults are a separate resource from bill quantities.
+        // A bill conflict must not prevent an explicit mapping save.
+        if (this.cloudConflict) {
+            this.syncStatus = 'error';
+            if (manual) this.showToast('SAP mapping save hai; bill ki local/cloud copies alag hain. Bill sync review karein.', '⚠️');
+            return false;
         }
         try {
             const payload = this.buildSyncPayload(force ? { force: true } : {});

@@ -131,6 +131,20 @@ test('manual Cloud Save cannot claim success when SAP mapping was rejected', asy
     assert.match(app.mappingCloudError, /Login session expire/);
 });
 
+test('bill conflicts do not block saving the latest reusable contractor mapping', async () => {
+    let mappingSaves = 0;
+    const { app, profile, context } = fixture(async url => {
+        assert.equal(url, '/api/contractor-mapping'); mappingSaves++;
+        return { ok: true, json: async () => ({ success: true }) };
+    });
+    vm.runInNewContext(fs.readFileSync('js/sync.js', 'utf8'), context);
+    app.cloudConflict = true;
+    assert.equal(await context.window.SyncModule.performCloudSync.call(app, { manual: true }), false);
+    assert.equal(mappingSaves, 1);
+    assert.equal(profile.dirty, false);
+    assert.equal(app.cloudConflict, true, 'Bill quantities still require conflict review');
+});
+
 test('refresh restores newer cached SAP mappings before capturing an older bill catalogue', () => {
     const { context, cache } = fixture(async () => { throw new Error('Offline'); });
     const defaults = { '1220': { materials: [{ no: '4', desc: 'AB Switch support channel', itemCode: 'BASE', sapItems: [{ code: 'BASE', qty: 1 }] }] } };
@@ -143,7 +157,8 @@ test('refresh restores newer cached SAP mappings before capturing an older bill 
     original.activities['1220'].materials[0].itemCode = 'USER-A, USER-B';
     original.captureContractorMapping();
     const cachedBeforeReload = cache.get('billing_contractor_mapping_v1_team');
-    for (const state of [olderBill, {}]) {
+    const sameProfileOlderCatalogue = { activities: structuredClone(defaults), contractorMappingState: structuredClone(original.contractorMappingState) };
+    for (const state of [olderBill, {}, sameProfileOlderCatalogue]) {
         cache.set('billing_contractor_mapping_v1_team', cachedBeforeReload);
         const refreshed = create(structuredClone(state)); refreshed.initializeContractorMappings();
         assert.equal(refreshed.activities['1220'].materials[0].itemCode, 'USER-A, USER-B');
@@ -163,4 +178,40 @@ test('opening a finalized historical bill cannot overwrite a newer contractor ma
     app.captureContractorMapping = context.window.ContractorMappingModule.captureContractorMapping;
     app.initializeContractorMappings(); app.captureContractorMapping();
     assert.equal(cache.get('billing_contractor_mapping_v1_team'), raw);
+});
+
+test('shared defaults preserve corrected Activity mapping across contractors, new bills and cloud reload', async () => {
+    let stored;
+    const { context, cache } = fixture(async (url, options = {}) => {
+        if (options.method === 'POST') {
+            const payload = JSON.parse(options.body);
+            assert.equal(payload.contractorId, '__shared_default__');
+            stored = { ...payload.profile, dirty: false };
+            return { ok: true, json: async () => ({ success: true }) };
+        }
+        assert.match(url, /contractorId=__shared_default__/);
+        return { ok: true, json: async () => ({ success: true, profile: stored }) };
+    });
+    context.window.BillingSharedMappingDefaults = true;
+    const defaults = { '907': { materials: [{ no: '1', desc: 'Pole', itemCode: 'OLD', sapItems: [{ code: 'OLD', qty: 1 }] }] } };
+    context.window.defaultActivities = structuredClone(defaults);
+    context.window.defaultPoleSchedules = {};
+    const create = selectedContractorId => Object.assign({}, context.window.ContractorMappingModule, {
+        selectedContractorId, activities: structuredClone(defaults), poleSchedules: {},
+        activityQuantities: { '907': [[23]] }, showToast() {}, saveToStorage() {}, scheduleMappingSync() {}
+    });
+    const first = create('contractor_A'); first.initializeContractorMappings();
+    assert.equal(first.contractorMappingState.profiles.__shared_default__.dirty, false, 'Fresh defaults cannot block a newer cloud profile');
+    first.activities['907'].materials[0].itemCode = 'CORRECT';
+    first.activities['907'].materials[0].sapItems = [{ code: 'CORRECT', qty: 2, manualQty: 50 }];
+    first.captureContractorMapping(); await first.persistContractorMapping();
+    first.selectedContractorId = 'contractor_B'; first.switchContractorMapping();
+    assert.equal(first.activities['907'].materials[0].itemCode, 'CORRECT');
+    assert.equal(first.activityQuantities['907'][0][0], 23);
+    assert.equal(stored.rows.activities['907'][Object.keys(stored.rows.activities['907'])[0]].sapItems[0].manualQty, undefined);
+    cache.clear();
+    const next = create('contractor_C'); next.initializeContractorMappings();
+    await next.loadContractorMapping(next.contractorMappingId());
+    assert.equal(next.activities['907'].materials[0].itemCode, 'CORRECT');
+    assert.equal(next.activities['907'].materials[0].sapItems[0].qty, 2);
 });

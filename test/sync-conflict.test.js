@@ -15,6 +15,30 @@ function setup(fetchImpl) {
     return { app, methods, context, storage };
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test('mapping profile acknowledgements do not create bill conflicts but SAP row edits do', () => {
+    const { app } = setup();
+    const before = { activities: { '907': { materials: [{ itemCode: 'CORRECT' }] } }, contractorMappingState: { profiles: { team: { dirty: true, updatedAt: 10 } } } };
+    const after = structuredClone(before);
+    after.contractorMappingState.profiles.team = { dirty: false, updatedAt: 20 };
+    assert.equal(app.stableStateHash(before), app.stableStateHash(after));
+    after.activities['907'].materials[0].itemCode = 'CHANGED';
+    assert.notEqual(app.stableStateHash(before), app.stableStateHash(after));
+});
+
+test('both new-bill paths retain current entries when the prior save fails', async () => {
+    const { methods } = setup();
+    for (const method of ['createNewBill', 'startNewBlankBill']) {
+        let reset = false;
+        const app = { ...methods, activeBillId: 'old-bill', selectedContractorId: 'team',
+            newBillForm: { raNo: '2', billNo: 'RA-2' }, showToast() {},
+            syncToMongoNow: async () => false,
+            resetAllManualDataKeepMapping() { reset = true; } };
+        assert.equal(await app[method](), false);
+        assert.equal(app.activeBillId, 'old-bill');
+        assert.equal(reset, false);
+    }
+});
 test('same-tab saves serialize; queued edits use the acknowledged revision', async () => {
     const requests = []; let release;
     const firstResponse = new Promise(resolve => release = resolve);
