@@ -2,6 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const createDrive = require('../api/daily-drive');
 
+test('Docker dotenv quotes are removed from folder and OAuth configuration', async () => {
+    const env = { BILLING_DRIVE_FOLDER_ID: "'private_folder_123'", GOOGLE_DRIVE_CLIENT_ID: "'client'", GOOGLE_DRIVE_CLIENT_SECRET: '"secret"', GOOGLE_DRIVE_REFRESH_TOKEN: "'refresh'" };
+    const drive = createDrive({ env, folderEnv: 'BILLING_DRIVE_FOLDER_ID', fetchImpl: async (url, init) => {
+        if (url.includes('/token')) {
+            assert.equal(init.body.get('client_id'), 'client');
+            assert.equal(init.body.get('client_secret'), 'secret');
+            assert.equal(init.body.get('refresh_token'), 'refresh');
+            return { ok: true, json: async () => ({ access_token: 'private' }) };
+        }
+        assert.ok(url.includes('/files/private_folder_123'));
+        return { ok: true, json: async () => ({ mimeType: 'application/vnd.google-apps.folder', capabilities: { canAddChildren: true }, permissions: [] }) };
+    } });
+    assert.deepEqual(await drive.check(), { ready: true });
+    assert.equal(env.GOOGLE_DRIVE_CLIENT_ID, "'client'");
+});
+
 test('completed large uploads verify stored SHA-256 and size without downloading the workbook', async () => {
     const hash = 'a'.repeat(64), size = 43175366, calls = [];
     let metadata = { id: 'stock_file', size: String(size), sha256Checksum: hash };

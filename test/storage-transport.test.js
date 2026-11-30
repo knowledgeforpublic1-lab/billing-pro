@@ -10,7 +10,7 @@ const context = require('../api/storage-context');
 const createStore = require('../api/drive-first-store');
 const { versions } = require('../api/storage-http');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-async function fixture({ intercept, now = Date.now } = {}) {
+async function fixture({ intercept, now = Date.now, transportEnabled = true, transportEnv } = {}) {
     const records = new Map(), files = new Map(), sessions = new Map(); let next = 0, permissions = ['a'], tail = Promise.resolve();
     const drive = { configured: () => true, createId: async () => 'file_' + ++next,
         async beginUpload(id, name, total) { const url = 'https://www.googleapis.com/upload/drive/' + id; sessions.set(url, { id, total, bytes: Buffer.alloc(0) }); return url; },
@@ -34,9 +34,9 @@ async function fixture({ intercept, now = Date.now } = {}) {
         return { id: req.headers.cookie, role: 'admin', contractorIds: permissions };
     } };
     const auth = { async sessionFor(req) { await workers.principal(req); return { adminExpiresAt: now() + 600000 }; } };
-    const app = express(); app.use(express.json({ limit: '1500kb' }));
+    const app = express(); app.use(express.json({ limit: transportEnabled ? '1500kb' : '15mb' }));
     app.use((req, res, next) => context.run({ versions: {}, operations: {} }, next));
-    app.use(createTransport({ db, drive, workers, auth, now, env: { BILLING_DRIVE_TRANSPORT: '1' } }));
+    app.use(createTransport({ db, drive, workers, auth, now, env: transportEnv || { BILLING_DRIVE_TRANSPORT: transportEnabled ? '1' : '0' } }));
     let dataset;
     app.post('/api/billing', (req, res) => { dataset = req.body; res.json({ success: true, rev: 1 }); });
     app.get('/api/billing', (req, res) => res.json({ success: true, data: dataset }));
@@ -55,6 +55,25 @@ async function fixture({ intercept, now = Date.now } = {}) {
     return { app, request, client: global, base, records, files, requests, responses, drive, changePermissions: next => { permissions = next; },
         close: () => new Promise(resolve => { server.closeAllConnections(); server.close(resolve); }) };
 }
+test('disabled transport advertises VM direct budget and saves an 8 MB dataset', async t => {
+    const f = await fixture({ transportEnabled: false }); t.after(f.close);
+    const payload = { text: 'x'.repeat(8 * 1024 * 1024) };
+    const saved = await f.client.fetch('/api/billing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    assert.equal((await saved.json()).success, true);
+    assert.deepEqual((await (await f.client.fetch('/api/billing')).json()).data, payload);
+    assert.equal(f.records.size, 0);
+    await assert.rejects(f.client.fetch('/api/billing', { method: 'POST', body: JSON.stringify({ text: 'x'.repeat(14 * 1024 * 1024) }) }), /server limit/);
+});
+
+test('configured Drive enables bounded uploads when the rollout flag is absent', async t => {
+    const f = await fixture({ transportEnv: {} }); t.after(f.close);
+    const payload = { text: 'x'.repeat(8 * 1024 * 1024) };
+    const saved = await f.client.fetch('/api/billing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    assert.equal((await saved.json()).success, true);
+    assert.ok(f.requests.some(row => row.url.startsWith('/api/storage/transport/')));
+    assert.ok(f.requests.every(row => row.bytes < 1500 * 1024));
+});
+
 test('8 MB Unicode JSON crosses both directions with bounded HTTP bodies and exact SHA-256', async t => {
     const f = await fixture(); t.after(f.close);
     const payload = { dataId: 'bill_a', quantities: [-5.75, 0, 10.123], name: 'श्री गणेश', text: 'क'.repeat(2800000) };

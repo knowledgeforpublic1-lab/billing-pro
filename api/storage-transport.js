@@ -14,7 +14,10 @@ const allowed = path => /^\/api\/(?:billing|reconciliation|contractor-mapping|st
 // Transport records contain small ownership, size, hash, offset and expiry fields.
 // All business bytes (including temporary transfers) stay in private Drive files.
 module.exports = function createTransport({ db, drive, workers, auth, env = process.env, now = Date.now }) {
-    const enabled = () => env.BILLING_DRIVE_TRANSPORT === '1';
+    // Transport only stages request bytes; it does not change dataset authority
+    // or enable Drive modules. Configured servers need it for large legacy saves too.
+    const enabled = () => env.BILLING_DRIVE_TRANSPORT === '1' ||
+        (env.BILLING_DRIVE_TRANSPORT === undefined && drive.configured());
     const key = id => 'storage_transport_' + id;
     const validId = id => /^[a-f0-9-]{36}$/.test(id || '');
     const read = id => db.atomicDailyRecord(key(id), value => ({ result: value }));
@@ -33,8 +36,18 @@ module.exports = function createTransport({ db, drive, workers, auth, env = proc
     const middleware = async (req, res, next) => {
         const route = req.path;
         const isTransfer = route.startsWith('/api/storage/transport');
-        if (!enabled()) return isTransfer ? res.status(404).json({ success: false, error: 'Bounded storage transport is disabled' }) : next();
         try {
+            if (!enabled()) {
+                if (!isTransfer) return next();
+                if (route === '/api/storage/transport' && req.method === 'GET') {
+                    await actor(req);
+                    res.set('Cache-Control', 'no-store');
+                    // The VM accepts 15 MiB JSON. Advertise a conservative direct
+                    // budget rather than forcing its clients through a 4 MiB guard.
+                    return res.json({ success: false, maxDirectBytes: 14 * 1024 * 1024 });
+                }
+                return res.status(404).json({ success: false, error: 'Bounded storage transport is disabled' });
+            }
             if (isTransfer) {
                 if (!drive.configured()) throw fail(503, 'Private Drive transport is not configured');
                 res.set('Cache-Control', 'no-store');

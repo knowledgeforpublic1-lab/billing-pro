@@ -5,6 +5,10 @@ const driveReadCache = new Map();
 
 // Credentials stay server-side. Each save creates an immutable JSON version.
 module.exports = function createDrive({ env = process.env, fetchImpl = fetch, folderEnv = 'DAILY_PROGRESS_DRIVE_FOLDER_ID' } = {}) {
+    // Docker --env-file preserves dotenv quotes, unlike dotenv itself. Normalize
+    // this adapter's configuration without changing the process environment.
+    env = Object.fromEntries(Object.entries(env).map(([key, value]) => [key,
+        typeof value === 'string' && /^(['"]).*\1$/.test(value.trim()) ? value.trim().slice(1, -1) : value]));
     let cachedToken;
     let folderCheckedUntil = 0;
     const folderId = () => env[folderEnv] || (folderEnv === 'DAILY_PROGRESS_DRIVE_FOLDER_ID' && String(env.BILLING_DRIVE_MODULES || '').split(',').map(s => s.trim()).includes('daily') ? env.BILLING_DRIVE_FOLDER_ID : '');
