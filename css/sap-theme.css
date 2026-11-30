@@ -3759,6 +3759,31 @@ table.pro-table-typo th div {
 
 @media (min-width: 769px) { .sidebar .sidebar-mobile-entry { display: none !important; } }
 
+/* Keep Pole Schedule quantities readable while typing, including Soft Comfort. */
+@media screen {
+  html .ps-table-scroll table input.qty-input,
+  html .ps-table-scroll table input.qty-input:is(:hover, :focus, :read-only) {
+    color: #172033 !important;
+    -webkit-text-fill-color: #172033 !important;
+    background-color: #ffffff !important;
+    caret-color: #172033 !important;
+    opacity: 1 !important;
+  }
+  html[data-theme="dark"] .ps-table-scroll table input.qty-input,
+  html[data-theme="dark"] .ps-table-scroll table input.qty-input:is(:hover, :focus, :read-only) {
+    color: #f1f5f9 !important;
+    -webkit-text-fill-color: #f1f5f9 !important;
+    background-color: #172033 !important;
+    caret-color: #f1f5f9 !important;
+  }
+  html .ps-table-scroll table input.qty-input.cell-unissued-warn {
+    color: #b91c1c !important;
+    -webkit-text-fill-color: #b91c1c !important;
+    background-color: #fff1f2 !important;
+    caret-color: #b91c1c !important;
+  }
+}
+
 /* Master Reco occupies the entire remaining work pane, like Pole Schedule. */
 @media screen {
   .work.master-recon-area { display: flex !important; flex-direction: column !important; min-height: 0 !important; overflow: hidden !important; }
