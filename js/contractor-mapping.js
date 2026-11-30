@@ -53,7 +53,7 @@
             }
             this._activeMappingContractorId = this.contractorMappingId();
             const id = this._activeMappingContractorId;
-            if (window.BillingSharedMappingDefaults && !this.cachedContractorMapping(id, this.contractorMappingState.profiles[id])) {
+            if (window.BillingSharedMappingDefaults && !this.isFinalized && !this.cachedContractorMapping(id, this.contractorMappingState.profiles[id])) {
                 // Seed the shared default from the latest corrected local profile,
                 // including a correction saved from an older bill.
                 const candidates = Object.entries(this.contractorMappingState.profiles).map(([key, profile]) => this.cachedContractorMapping(key, profile));

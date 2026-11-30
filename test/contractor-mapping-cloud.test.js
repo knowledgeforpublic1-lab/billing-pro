@@ -193,6 +193,11 @@ test('shared defaults preserve corrected Activity mapping across contractors, ne
         return { ok: true, json: async () => ({ success: true, profile: stored }) };
     });
     context.window.BillingSharedMappingDefaults = true;
+    const historic = Object.assign({}, context.window.ContractorMappingModule, {
+        selectedContractorId: 'old', isFinalized: true, contractorMappingState: { version: 1, base: { activities: {}, poleSchedules: {} }, profiles: { old: { version: 1, rows: { activities: {}, poleSchedules: {} }, updatedAt: 999 } } }
+    });
+    historic.initializeContractorMappings();
+    assert.equal(cache.has('billing_contractor_mapping_v1___shared_default__'), false, 'Finalized history cannot seed shared defaults');
     const defaults = { '907': { materials: [{ no: '1', desc: 'Pole', itemCode: 'OLD', sapItems: [{ code: 'OLD', qty: 1 }] }] } };
     context.window.defaultActivities = structuredClone(defaults);
     context.window.defaultPoleSchedules = {};
