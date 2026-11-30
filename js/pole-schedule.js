@@ -1235,6 +1235,7 @@ window.PoleScheduleModule = {
 
         // 4. Update Tax Invoice immediately
         try {
+            if (typeof this.syncInvoiceLocationNames === 'function') this.syncInvoiceLocationNames();
             if (typeof this.updateSyncTaxInvoiceFromActivities === 'function') {
                 this.updateSyncTaxInvoiceFromActivities();
             }

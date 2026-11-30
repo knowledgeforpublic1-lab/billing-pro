@@ -335,17 +335,27 @@ window.BillingModule = {
     },
 
     syncInvoiceLocationNames() {
+        if (!this.invoiceData) return;
         const excluded = this.invoiceData.excludedActKeys || [];
         const allLocNames = new Set();
-        this.invoiceData.items.forEach(it => {
+        const addLocation = loc => {
+            const name = String(loc?.name || '').trim();
+            if (name && !/^(?:location|loc)\s*\d+$/i.test(name)) allLocNames.add(name);
+        };
+        Object.entries(this.poleScheduleLocations || {}).forEach(([key, locations]) => {
+            const schedule = this.poleSchedules?.[key];
+            const activityKey = typeof this.getPoleScheduleActivityKey === 'function' ? this.getPoleScheduleActivityKey(key) : key;
+            if (key.startsWith('dept_') || schedule?.isDepartmental || excluded.includes(activityKey)) return;
+            (locations || []).forEach(addLocation);
+        });
+        (this.invoiceData.items || []).forEach(it => {
             if (it.actKey && this.activities[it.actKey] && !excluded.includes(it.actKey)) {
-                this.getActLocations(it.actKey).forEach(loc => {
-                    if (loc.name && loc.name.trim()) allLocNames.add(loc.name.trim());
-                });
+                this.getActLocations(it.actKey).forEach(addLocation);
             }
         });
         if (allLocNames.size > 0) {
             this.invoiceData.locationName = [...allLocNames].join(', ');
+            this.invoiceData.feederName = this.invoiceData.locationName;
         }
     },
 

@@ -37,6 +37,20 @@ function qty(a, key, no, location = 0) {
     return a.activityQuantities[key]?.[location]?.[index];
 }
 
+test('Pole Schedule location names update both invoice fields without requiring invoice rows or auto-sync', () => {
+    const a = app();
+    a.invoiceData = { items: [], autoSync: false, locationName: '', feederName: '' };
+    a.poleScheduleLocations = { '907': [{ name: 'Bodhali' }, { name: 'Location 2' }], '916': [{ name: 'Gogaon' }, { name: 'Bodhali' }], dept_907: [{ name: 'Separate department' }] };
+    a.syncPoleScheduleToBillingAndReconciliation('907');
+    assert.equal(a.invoiceData.locationName, 'Bodhali, Gogaon');
+    assert.equal(a.invoiceData.feederName, 'Bodhali, Gogaon');
+    a.poleScheduleLocations['907'][0].name = 'Nawegaon';
+    a.poleScheduleLocations['916'] = [{ name: 'Location 1' }];
+    a.syncPoleScheduleToBillingAndReconciliation('907');
+    assert.equal(a.invoiceData.locationName, 'Nawegaon');
+    assert.equal(a.invoiceData.feederName, 'Nawegaon');
+});
+
 test('schedule headings, material rows, sections and totals keep matching location columns', () => {
     const html = fs.readFileSync('index.html', 'utf8');
     const start = html.indexOf('class="table-responsive ps-table-scroll"');
