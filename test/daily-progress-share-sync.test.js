@@ -50,6 +50,13 @@ test('Parth Talegaon admin date reader and Excel both recover the complete repor
     const exported = await (await fetch(origin + '/api/daily-progress/export-data?contractorId=parth_enterpeises&startDate=2026-11-26&endDate=2026-11-26&locationId=' + locationId, { headers })).json();
     assert.deepEqual(exported.reports[0].quantities, quantities);
     assert.equal(f.records.size, 1, 'Reading aliases does not rewrite or duplicate user entries');
+    await fetch(origin + '/api/dp-admin/workers', { method: 'POST', headers: { cookie: f.ownerCookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'parthworker', name: 'Parth Worker', password: 'test-password-123', contractorIds: ['parth_enterpeises'] }) });
+    const login = await fetch(origin + '/api/dp-worker/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'parthworker', password: 'test-password-123' }) });
+    const workerCookie = login.headers.get('set-cookie').split(';')[0];
+    const workerExport = await fetch(origin + '/api/daily-progress/export-data?contractorId=parth_enterpeises&startDate=2026-11-26&endDate=2026-11-26&locationId=' + locationId, { headers: { cookie: workerCookie } });
+    assert.equal(workerExport.status, 200);
+    assert.deepEqual((await workerExport.json()).reports[0].quantities, quantities);
+    assert.equal((await fetch(origin + '/api/daily-progress/template', { headers: { cookie: workerCookie } })).status, 200);
 });
 
 test('share POST persists a direct dataset; GET and admin recover nested historical records', async () => {

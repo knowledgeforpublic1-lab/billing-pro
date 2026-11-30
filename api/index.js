@@ -9,7 +9,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 require('dotenv').config();
 const db = require('./db');
-const { readDailyProgressData, reportKey, locationId: normalizeLocation } = require('./daily-progress-data');
+const { readDailyProgressData, reportKey, locationId: normalizeLocation, canonicalContractorId } = require('./daily-progress-data');
 const auth = require('./auth')({ db, config: require('./auth-settings') });
 const workers = require('./daily-worker-auth')({ db, auth });
 
@@ -1032,7 +1032,7 @@ app.get('/api/daily-progress/data', async (req, res) => {
             data = dailyProgress.filterDataByQuery(data, req.query);
         }
         if (actor.role !== 'admin') {
-            const allowed = cid => workers.hasContractorPermission(actor, cid);
+            const allowed = cid => workers.hasContractorPermission(actor, cid) || workers.hasContractorPermission(actor, canonicalContractorId(cid));
             data.contractors = data.contractors.filter(row => allowed(row.id)).map(({ id, name, project, feeder, engineer }) => ({ id, name, project, feeder, engineer }));
             data.reports = data.reports.filter(row => allowed(row.contractorId));
             data.reportStates = (data.reportStates || []).filter(row => allowed(row.contractorId));
@@ -1058,7 +1058,7 @@ app.get('/api/daily-progress/export-data', async (req, res) => {
             locationId: req.query.locationId
         });
         if (actor.role !== 'admin') {
-            const allowed = cid => workers.hasContractorPermission(actor, cid);
+            const allowed = cid => workers.hasContractorPermission(actor, cid) || workers.hasContractorPermission(actor, canonicalContractorId(cid));
             result.reports = (result.reports || []).filter(row => allowed(row.contractorId));
             result.issues = (result.issues || []).filter(row => allowed(row.contractorId));
             result.count = result.reports.length;
