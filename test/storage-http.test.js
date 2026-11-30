@@ -5,6 +5,23 @@ const express = require('express');
 const crypto = require('node:crypto');
 const context = require('../api/storage-context');
 const resource = require('../api/drive-first-store').resource;
+test('Mongo business read and save tokens pass the shared version validator, including empty stock', () => {
+    const { versions, businessVersions } = require('../api/storage-http');
+    for (const key of ['stockMaster', 'previousRecoMaster', 'contractorsMaster']) {
+        for (const record of [null, { updatedAt: new Date('2026-11-30T04:00:00.000Z') }]) {
+            const token = businessVersions(key, record);
+            assert.deepEqual(versions(JSON.stringify(token)), token);
+        }
+    }
+});
+test('previously cached Mongo stock versions normalize without accepting arbitrary storage keys', () => {
+    const { versions, businessVersions } = require('../api/storage-http');
+    const updatedAt = '2026-11-30T04:00:00.000Z';
+    assert.deepEqual(versions(JSON.stringify({ 'master:stockMaster': { v: 1, s: updatedAt } })), businessVersions('stockMaster', { updatedAt }));
+    for (const token of [{ 'master:other': { v: 1, s: updatedAt } }, { 'master:stockMaster': { v: 1, s: 'invalid' } }]) {
+        assert.throws(() => versions(JSON.stringify(token)), /Invalid storage version/);
+    }
+});
 async function fixture() {
     const app = express(), heads = new Map(); let saves = 0, revoked = false;
     const db = { storageContext: context, storageResource: resource, storageRouted: async () => true,

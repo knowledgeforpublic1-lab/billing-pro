@@ -276,8 +276,8 @@ app.get('/api/storage/business', requireApiKey, async (req, res) => {
         const isMongo = db.getProvider && db.getProvider() === 'mongodb';
         if (!isMongo && (!db.storageRouted || !await db.storageRouted('master', key))) return res.status(404).json({ success: false, error: 'Business cloud storage disabled' });
         const record = await db.getDefaultConfig(key);
-        if (isMongo && record) {
-            res.set('x-billing-storage-versions', JSON.stringify({ ['master:' + key]: { v: 1, s: record.updatedAt || null } }));
+        if (isMongo) {
+            res.set('x-billing-storage-versions', JSON.stringify(require('./storage-http').businessVersions(key, record)));
         }
         res.set('Cache-Control', 'no-store').json({ success: true, data: record?.data || null });
     } catch (error) { res.status(error.status || 503).json({ success: false, error: error.message }); }
@@ -290,6 +290,7 @@ app.post('/api/storage/business', requireApiKey, auth.requireAdmin, writeLimiter
         const isMongo = db.getProvider && db.getProvider() === 'mongodb';
         if (!isMongo && (!db.storageRouted || !await db.storageRouted('master', key))) return res.status(404).json({ success: false, error: 'Business cloud storage disabled' });
         await db.saveDefaultConfig(key, data);
+        if (isMongo) res.set('x-billing-storage-versions', JSON.stringify(require('./storage-http').businessVersions(key, await db.getDefaultConfig(key))));
         if (key === 'stockMaster' && dailyProgress && typeof dailyProgress.invalidateStockCache === 'function') {
             dailyProgress.invalidateStockCache();
         }
