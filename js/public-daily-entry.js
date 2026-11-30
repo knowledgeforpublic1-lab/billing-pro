@@ -151,6 +151,8 @@
     async function start() {
         try {
             const data = await request('/bootstrap'); contractor = data.contractor; items = data.items; storageReady = data.storageReady;
+            if ($('export-from')) $('export-from').value = (data.today || new Date().toISOString().slice(0, 10)).slice(0, 7) + '-01';
+            if ($('export-to')) $('export-to').value = data.today || new Date().toISOString().slice(0, 10);
             today = data.today;
             $('contractor').textContent = contractor.name + (contractor.feeder ? ' · ' + contractor.feeder : '');
             active = true;
@@ -193,6 +195,18 @@
             } catch (error) { message(error.message, true); }
         };
     }
+    if ($('export-excel')) $('export-excel').onclick = async () => {
+        if (!contractor || !locationId) return message('Pehle work location select karein.', true);
+        if (dirty || pending || running) return message('Pending entry pehle save karein, phir Excel download karein.', true);
+        const location = $('location')?.selectedOptions?.[0]?.textContent || contractor.feeder || '';
+        await window.DailyProgressModule.downloadSharedExcel({
+            contractor, locationId, locationName: location, feederName: location,
+            from: $('export-from').value, to: $('export-to').value, items,
+            fetch: (url, options) => fetch(url.replace('/api/daily-progress/export-data', '/api/daily-entry/export-data').replace('/api/daily-progress/template', '/api/daily-entry/template'), { ...options, credentials: 'same-origin', headers: { 'x-dp-link': token, 'x-dp-editor': editor } }),
+            showToast: (text, type) => message(text, type === 'Alert'),
+            onBusy: value => { $('export-excel').disabled = value; }
+        });
+    };
     $('date').addEventListener('change', event => { if (event.target.value) open(event.target.value); });
     $('remarks').addEventListener('input', () => change(() => { draft.remarks = $('remarks').value; }));
     $('search').addEventListener('input', () => { limit = 80; materials(); });

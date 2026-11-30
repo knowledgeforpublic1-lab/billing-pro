@@ -593,7 +593,7 @@
             this._dpCloudRefreshing = true;
             const epoch = this._dpDataEpoch || 0;
             try {
-                const response = await this.dailyProgressRequest('data');
+                const response = await this.dailyProgressRequest('data?fresh=1');
                 // An edit may have started while the network request was running.
                 if (this.dailyProgressDirty || this.dailyProgressBusy || this._dpPendingSave || !response.data || epoch !== (this._dpDataEpoch || 0)) return false;
                 const local = this.dailyProgressData || { contractors: [], reports: [], issues: [] };
@@ -706,6 +706,9 @@
             if (!this._dpStatusTimer) this._dpStatusTimer = setInterval(() => {
                 if (typeof document !== 'undefined' && document.hidden) return;
                 if (this.currentView === 'dailyProgress' && !this.dailyProgressBusy) {
+                    if (!this.dailyProgressDirty && !this._dpPendingSave && !this.dailyProgressLoading) {
+                        this.syncDailyProgressCloudData(true).catch(() => {});
+                    }
                     if (this.dailyProgressServerState?.editable && Date.now() - (this._dpLastInput || 0) < 30000) {
                         this.dailyProgressRequest('heartbeat', { contractorId: this.dailyProgressContractorId, date: this.dailyProgressDate }).catch(() => {});
                         this.refreshDailyProgressStatus(false);

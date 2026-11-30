@@ -103,7 +103,7 @@ app.use('/js/data', (req, res, next) => { res.set('Cache-Control', 'private, max
 app.get('/js/data/default-feeders.js', (req, res) => res.sendFile(require('path').join(__dirname, '../js/data/default-feeders.js')));
 app.use('/api/auth', auth.router);
 app.use(['/api', '/js/data'], (req, res, next) => {
-    if (req.path === '/health' || req.path === '/daily-progress/data' || req.path === '/daily-progress' || req.path === '/telegram/webhook') {
+    if (req.path === '/health' || req.path === '/daily-progress/data' || req.path === '/daily-progress' || req.path === '/daily-progress/export-data' || req.path === '/daily-progress/template' || req.path === '/telegram/webhook') {
         return next();
     }
     return auth.middleware(req, res, next);
@@ -297,7 +297,9 @@ app.post('/api/storage/business', requireApiKey, auth.requireAdmin, writeLimiter
         res.json({ success: true });
     } catch (error) { res.status(error.status || 503).json({ success: false, error: error.message }); }
 });
-app.get('/api/daily-progress/template', (req, res) => {
+app.get('/api/daily-progress/template', async (req, res) => {
+    try { await workers.principal(req); }
+    catch (error) { return res.status(error.status || 503).json({ success: false, error: 'Login required' }); }
     const fs = require('node:fs');
     const path = require('node:path');
     const primary = path.join(__dirname, '../templates/Excel xport formate.xlsx');

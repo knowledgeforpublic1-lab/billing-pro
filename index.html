@@ -2600,6 +2600,7 @@
                                         style="font-size: 0.7rem; padding: 4px 10px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
                                     <span>{{ dailyProgressBusy ? '⏳ Generating...' : (dailyProgressLoading || !dailyProgressStockReady ? '⏳ Loading Stock...' : '📥 Download Excel') }}</span>
                                 </button>
+                                <button type="button" class="btn btn-secondary" @click="copyDailyProgressExcelShareLink" title="Share the same Excel format, contractor, location and date range" style="font-size: 0.7rem; padding: 4px 10px;">🔗 Excel Share Link</button>
                             </div>
                         </div>
 
@@ -5171,10 +5172,10 @@
     <script defer src="js/sap-work-orders.js?v=20261116"></script>
     <script defer src="js/data/default-daily-progress.js?v=20261116"></script>
     <script defer src="js/share-link.js?v=20261121_locations_share_v3"></script>
-    <script defer src="js/daily-progress.js?v=20261124_parallel_load"></script>
-    <script defer src="js/daily-progress-access.js?v=20261121_auto_lock_v1"></script>
+    <script defer src="js/daily-progress.js?v=20261130_shared_export"></script>
+    <script defer src="js/daily-progress-access.js?v=20261130_full_refresh"></script>
     <!-- Core Application (creates and mounts Vue app) -->
-    <script defer src="js/core/app.js?v=20261124_timer_render"></script>
+    <script defer src="js/core/app.js?v=20261130_daily_export"></script>
 </body>
 
 </html>

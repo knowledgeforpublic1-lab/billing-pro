@@ -997,7 +997,7 @@ window.DailyProgressModule = {
                 engineer: 'SUPERVISOR'
             };
 
-            const baseSeedItems = (window.DailyProgressSeed && window.DailyProgressSeed.items) || [];
+            const baseSeedItems = this.dailyProgressExportItems || (window.DailyProgressSeed && window.DailyProgressSeed.items) || [];
             const customSeedItems = (this.dailyProgressData && Array.isArray(this.dailyProgressData.customItems)) ? this.dailyProgressData.customItems : [];
             const seedItems = [...baseSeedItems, ...customSeedItems];
 
@@ -1012,6 +1012,7 @@ window.DailyProgressModule = {
             }
             const locKey = typeof this.dailyProgressLocationKey === 'function' ? this.dailyProgressLocationKey(this.dailyProgressLocationId) : String(this.dailyProgressLocationId || '');
             const reportsByDate = new Map();
+            let freshExportLoaded = false;
             // Fetch fresh DB-filtered records for exact selected date range & contractor
             if (typeof fetch === 'function') {
                 try {
@@ -1021,22 +1022,30 @@ window.DailyProgressModule = {
                         contractorId: String(cid || ''),
                         locationId: locKey
                     });
-                    const apiRes = await fetch('/api/daily-progress/export-data?' + params.toString(), { cache: 'no-store' });
+                    const exportFetch = this.dailyProgressExportFetch || fetch;
+                    const apiRes = await exportFetch('/api/daily-progress/export-data?' + params.toString(), { cache: 'no-store' });
                     if (apiRes.ok) {
                         const apiJson = await apiRes.json();
                         if (apiJson && apiJson.success && Array.isArray(apiJson.reports)) {
+                            freshExportLoaded = true;
                             for (const rep of apiJson.reports) {
                                 const nd = typeof this.normalizeDailyProgressDate === 'function' ? this.normalizeDailyProgressDate(rep.date) : String(rep.date || '').slice(0, 10);
-                                if (nd && nd >= from && nd <= to) reportsByDate.set(nd, rep);
+                                if (nd && nd >= from && nd <= to && !rep.deleted) {
+                                    const previous = reportsByDate.get(nd);
+                                    const delta = Number(rep.version || 0) - Number(previous?.version || 0);
+                                    if (!previous || delta > 0 || (delta === 0 && (Date.parse(rep.savedAt || rep.updatedAt || '') || 0) >= (Date.parse(previous.savedAt || previous.updatedAt || '') || 0))) reportsByDate.set(nd, rep);
+                                }
                             }
                         }
                     }
                 } catch (e) {
+                    if (this.dailyProgressExportRequireFresh) throw e;
                     console.warn('[DailyProgress] Export API fetch fallback to local:', e);
                 }
+                if (this.dailyProgressExportRequireFresh && !freshExportLoaded) throw new Error('Latest saved entries load nahi hui. Retry karein.');
             }
             for (const date of days) {
-                if (!reportsByDate.has(date)) {
+                if (!freshExportLoaded && !reportsByDate.has(date)) {
                     const localRep = this.getDailyProgressDayReport(date);
                     if (localRep && !localRep.deleted) reportsByDate.set(date, localRep);
                 }
@@ -1063,16 +1072,19 @@ window.DailyProgressModule = {
             // Load template
             let templateBuffer = null;
             try {
-                const res = await fetch('/api/daily-progress/template');
+                const templateFetch = this.dailyProgressExportFetch || fetch;
+                const res = await templateFetch('/api/daily-progress/template');
                 if (res.ok) {
                     templateBuffer = await res.arrayBuffer();
                 } else {
-                    const res2 = await fetch('/api/daily-progress/template');
+                    const res2 = await templateFetch('/api/daily-progress/template');
                     if (res2.ok) templateBuffer = await res2.arrayBuffer();
                 }
             } catch (e) {
+                if (this.dailyProgressExportRequireFresh) throw e;
                 console.warn('[DailyProgress] Fetch template error:', e);
             }
+            if (this.dailyProgressExportRequireFresh && !templateBuffer) throw new Error('Excel template load nahi hua. Retry karein.');
 
             if (!window.ExcelJS) {
                 throw new Error('ExcelJS library load nahi hai. Page refresh karein.');
@@ -1948,6 +1960,12 @@ window.DailyProgressModule = {
         }
     },
 
+    copyDailyProgressExcelShareLink() {
+        const cid = this.dailyProgressContractorId || this.selectedContractorId || '';
+        if (!cid) return this.showToast('Pehle contractor select karein.', 'Alert');
+        const params = new URLSearchParams({ contractor: cid, tab: 'download', from: this.dailyProgressExportFrom || '', to: this.dailyProgressExportTo || '', location: this.dailyProgressLocationKey(this.dailyProgressLocationId) });
+        return this.copyDailyProgressShareUrl(window.location.origin + '/daily-progress.html?' + params.toString());
+    },
     copyDailyProgressShareLink() {
         this.openDailyProgressShareModal();
         const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
@@ -1957,4 +1975,24 @@ window.DailyProgressModule = {
 
         return this.copyDailyProgressShareUrl(url);
     }
+};
+
+// Both share portals use the admin workbook renderer and template.
+window.DailyProgressModule.downloadSharedExcel = async function (options) {
+    const contractor = options.contractor || {};
+    const ctx = Object.assign({}, window.DailyProgressModule, {
+        dailyProgressDirty: !!options.dirty, dailyProgressContractorId: contractor.id,
+        dailyProgressLocationId: options.locationId, dailyProgressExportFrom: options.from,
+        dailyProgressExportTo: options.to, dailyProgressExportFilter: options.filter || 'active',
+        dailyProgressExportItems: options.items || [], dailyProgressExportFetch: options.fetch,
+        dailyProgressExportRequireFresh: true,
+        dailyProgressData: { contractors: [contractor], reports: options.reports || [] },
+        getDailyProgressExportFeederName: () => options.feederName || '',
+        dailyProgressLocationName: () => options.locationName || '',
+        getDailyProgressItemStock: options.getStock || (() => null),
+        showToast: options.showToast || (() => {})
+    });
+    options.onBusy?.(true);
+    try { return await ctx.downloadDailyProgressExcel(); }
+    finally { options.onBusy?.(false); }
 };

@@ -189,7 +189,13 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
         seed = sandbox.window.DailyProgressSeed;
     }
     const items = (seed.items || []).map(({ id, name, code, unit, row }) => ({ id, name, code, unit, row }));
-    const service = createService({ db, drive, items });
+    const service = createService({ db, drive, items, async resolveReport(cid, date, locationId) {
+        // Older imports used compact/spelling-variant contractor IDs. Resolve
+        // the same saved report as the aggregate/export readers, without moving data.
+        const data = await readData(true);
+        return data.reports.filter(row => normId(row.contractorId) === normId(cid) && row.date === date && normalizeLocation(row.locationId) === locationId)
+            .reduce((previous, row) => newerReport(previous, row), null);
+    } });
     const locationFor = req => normalizeLocation(req.query.locationId || req.body?.locationId || req.body?.report?.locationId);
     const publicRouter = express.Router();
     const adminRouter = express.Router();
@@ -247,7 +253,7 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
             throw Object.assign(new Error('Invalid contractor'), { status: 400 });
         }
         const [stock, dpConfig] = await Promise.all([
-            currentStock(),
+            currentStock(true),
             db.getDefaultConfig('dailyProgressData')
         ]);
         const byNorm = stock.byContractorNorm || {};
@@ -326,6 +332,14 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
         });
     }));
     publicRouter.get('/locations', handle(async (req, res) => res.json({ success: true, locations: await service.locations.list(req.dpContractor.id) })));
+    publicRouter.get('/export-data', handle(async (req, res) => {
+        const result = await queryExportData({ startDate: req.query.startDate, endDate: req.query.endDate, contractorId: req.dpContractor.id, locationId: req.query.locationId });
+        res.set('Cache-Control', 'no-store').json({ success: true, ...result });
+    }));
+    publicRouter.get('/template', handle(async (req, res) => {
+        const primary = path.join(__dirname, '../templates/Excel xport formate.xlsx');
+        res.sendFile(fs.existsSync(primary) ? primary : path.join(__dirname, '../public/daily-progress-template.xlsx'));
+    }));
     publicRouter.post('/locations', handle(async (req, res) => {
         const loc = await service.locations.create(req.dpContractor.id, req.body.name, req.dpWorker);
         invalidateDataCache();

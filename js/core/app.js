@@ -550,6 +550,7 @@
                 })(),
                 dailyProgressExportPreset: 'current_month',
                 dailyProgressExportFilter: 'active',
+                dailyProgressExportRequireFresh: true,
                 dailyProgressExportSearch: '',
                 dailyProgressNewIssue: { date: '', itemId: '15', quantity: '', reference: '' },
                 dailyProgressNewContractor: { name: '', project: 'Gadchiroli (T-10)', feeder: 'ANGARA', engineer: 'AMIT GOMASE' },

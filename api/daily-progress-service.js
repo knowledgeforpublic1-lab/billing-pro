@@ -5,7 +5,7 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
 const clone = value => JSON.parse(JSON.stringify(value));
 const dateValid = date => /^\d{4}-\d{2}-\d{2}$/.test(date || '') && !isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
 
-module.exports = function createService({ db, drive, now = Date.now, items = [] }) {
+module.exports = function createService({ db, drive, now = Date.now, items = [], resolveReport }) {
     const LEASE = 5 * 60 * 1000;
     const itemIds = new Set(items.map(item => String(item.id)));
     const recordKey = controlKey;
@@ -62,8 +62,17 @@ module.exports = function createService({ db, drive, now = Date.now, items = [] 
             if (row.contractorId === cid && row.date === date && normalizeLocation(row.locationId) === locationId) inherited = newerReport(inherited, row);
         }
         inherited = newerReport(inherited, shared && shared.report);
+        let aliasReport;
+        if (resolveReport) {
+            const existing = await read(key);
+            if (!existing?.fileId && !existing?.baseReport && !existing?.deleted && !existing?.managed) {
+                aliasReport = await resolveReport(cid, date, locationId);
+                inherited = newerReport(inherited, aliasReport);
+            }
+        }
         const state = await db.atomicDailyRecord(key, old => {
             const r = clone(old || initial(cid, date));
+            if (!old && aliasReport && (aliasReport.state === 'final' || aliasReport.final)) r.state = 'final';
             // Start admin/token editing from the same report shown on the share page.
             if (inherited && !r.deleted && !r.managed && (!r.owner || r.leaseUntil <= now()) &&
                 (Number(inherited.version || 0) > r.version || (!r.fileId && Number(inherited.version || 0) >= r.version))) {
