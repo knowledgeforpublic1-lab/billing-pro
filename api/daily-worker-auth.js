@@ -455,6 +455,7 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
             const digest = hash(JSON.stringify({ quantities: incoming.quantities || {}, manpower: incoming.manpower || {}, remarks: incoming.remarks || '' }));
             const isFinal = incoming.final === true || incoming.state === 'final';
             const report = await db.atomicDailyRecord(controlKey(cid, date, locationId), old => {
+                if (!old && previous?.state === 'final' && actor.role !== 'admin') fail(423, 'Saved entry locked hai. Sirf Admin hi ise unlock kar sakta hai.');
                 if (old && actor.role !== 'admin' && (old.state === 'final' || old.fileId || old.leaseUntil > now() || old.operation?.until > now())) {
                     fail(old.state === 'final' ? 423 : 409, 'Is date ki entry save hone ke baad lock ho chuki hai. Sirf Admin hi ise unlock kar sakta hai.');
                 }

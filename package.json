@@ -26,7 +26,8 @@
     "storage:migrate:dry-run": "node scripts/migrate-drive-staging.js",
     "storage:preflight": "node scripts/storage-preflight.js",
     "storage:verify:staging": "node scripts/verify-drive-staging.js",
-    "test:daily-progress:sharing": "node --test test/default-feeders.test.js test/share-link.test.js",
+    "test:daily-progress:sharing": "node --test test/default-feeders.test.js test/share-link.test.js test/daily-progress-identities.test.js",
+    "daily-progress:audit": "node scripts/audit-daily-progress-identities.js --verify-readers",
     "test:stock-formats": "node --test test/stock-formats.test.js test/stock-parity.test.js"
   },
   "overrides": {

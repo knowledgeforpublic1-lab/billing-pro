@@ -7,13 +7,10 @@ const createService = require('./daily-progress-service');
 const createDrive = require('./daily-drive');
 const crypto = require('node:crypto');
 const { readDailyProgressData, newerReport, reportKey, locationId: normalizeLocation } = require('./daily-progress-data');
+const { canonicalContractorId, normalize: normalizeContractorId } = require('./daily-progress-identities');
 
 function normId(value) {
-    return String(value || '')
-        .toLowerCase()
-        .replace(/^m\/s\.?\s*/i, '')
-        .replace(/[^a-z0-9]/g, '')
-        .replace(/enterp[ei]+ses?|enterises?|eterprises?/g, 'enterprise');
+    return normalizeContractorId(value);
 }
 function mergeContractorByName(map, entry, preferIncomingId = false) {
     if (!entry || (!entry.id && !entry.name)) return;
@@ -514,7 +511,7 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
                 }
             }
             const reportStates = Array.from(stateMap.values());
-            const result = { contractors: [...contractors.values()], reports: [...reports.values()].filter(row => !row.deleted), issues: [...issues.values()], reportStates };
+            const result = { contractors: [...contractors.values()], reports: canonicalReports([...reports.values()].filter(row => !row.deleted)), issues: [...issues.values()].map(canonicalReport), reportStates: canonicalReports(reportStates) };
             cachedData = result;
             cacheTime = Date.now();
             return result;
@@ -568,7 +565,20 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
         };
     }
 
-    async function queryExportData({ startDate = '', endDate = '', contractorId = '', locationId } = {}) {
+    function canonicalReport(row) {
+        const id = canonicalContractorId(row.contractorId);
+        return id === row.contractorId ? row : { ...row, contractorId: id };
+    }
+    function canonicalReports(rows) {
+        const result = new Map();
+        for (const row of rows) {
+            const report = canonicalReport(row), key = reportKey(report);
+            result.set(key, newerReport(result.get(key), report));
+        }
+        return [...result.values()];
+    }
+
+    async function queryExportData({ startDate = '', endDate = '', contractorId = '', locationId, includeStock = true } = {}) {
         const sDate = /^\d{4}-\d{2}-\d{2}$/.test(startDate || '') ? startDate : '';
         const eDate = /^\d{4}-\d{2}-\d{2}$/.test(endDate || '') ? endDate : '';
         if (sDate && eDate && sDate > eDate) {
@@ -582,7 +592,7 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
                 : db.listDailyRecords('report_'),
             workers.sharedReports(),
             db.listDailyRecords('aux_'),
-            contractorId ? buildContractorStockSlice(contractorId).catch(() => null) : Promise.resolve(null)
+            contractorId && includeStock ? buildContractorStockSlice(contractorId).catch(() => null) : Promise.resolve(null)
         ]);
         const controlledReports = await Promise.all(
             rangeControlRows
@@ -607,14 +617,15 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
             { contractors: base.contractors || [], reports: [...reports.values()].filter(row => !row.deleted), issues: [...issues.values()], reportStates: [] },
             { startDate: sDate, endDate: eDate, contractorId, locationId }
         );
+        const exportedReports = canonicalReports(filtered.reports);
         return {
             startDate: sDate,
             endDate: eDate,
             contractorId: String(contractorId || ''),
             locationId: locationId !== undefined ? normalizeLocation(locationId) : '',
-            count: filtered.reports.length,
-            reports: filtered.reports,
-            issues: filtered.issues,
+            count: exportedReports.length,
+            reports: exportedReports,
+            issues: filtered.issues.map(canonicalReport),
             stock: stockSlice
         };
     }

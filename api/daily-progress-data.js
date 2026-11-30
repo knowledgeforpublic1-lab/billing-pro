@@ -11,11 +11,7 @@ function readDailyProgressData(record) {
     return { contractors: [], reports: [], issues: [] };
 }
 let ids;
-// Verified historical ID used by older Parth imports, not fuzzy permission matching.
-function canonicalContractorId(value) {
-    const id = String(value || '');
-    return id === 'parthenterises' ? 'parth_enterpeises' : id;
-}
+const { canonicalContractorId } = require('./daily-progress-identities');
 function publicItemIds() {
     if (!ids) {
         const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
