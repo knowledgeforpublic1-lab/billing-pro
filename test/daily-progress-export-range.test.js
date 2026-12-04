@@ -282,3 +282,45 @@ test('Excel groups description variants by SAP code, sums legacy IDs once and us
     assert.equal(ctx.dailyProgressSeedItems[0].name, 'Cable old');
     for (const row of ws.getSheetValues()) assert.notEqual(row?.[2], '00200');
 });
+
+test('Parth Angara/Talegaon conductor variants export once in stock KM, preserving metre quantities', async () => {
+    const codes = ['17000120', '17000704', '17001261', '17005597'];
+    const names = ['ACSR WEASEL CONDUCTOR', 'STRAIN HARDWARE FOR ACSR RABBIT B&S TYPE', 'AAAC RABBIT CONDUCTOR', 'COVERED CONDUCTOR 55 SQMM'];
+    const stock = { byContractorNorm: { parthenterises: { materials: Object.fromEntries(codes.map((code, i) => [code, { code, desc: names[i], uom: i === 1 ? 'NO' : 'KM' }])) } } };
+    const template = fs.readFileSync(path.join(__dirname, '../public/daily-progress-template.xlsx'));
+    for (const locationId of ['angara', 'talegaon']) {
+        let output;
+        const quantities = { '73': 2542, '32': 1000, '141': 0.25, '49': 500 };
+        const report = { contractorId: 'parth_enterpeises', locationId, date: '2026-12-01', quantities };
+        const { methods, seed } = loadFrontendMethods({
+            fetch: async url => url.includes('/template') ? { ok: true, arrayBuffer: async () => template }
+                : { ok: true, json: async () => ({ success: true, reports: [report], stock }) },
+            Blob: class { constructor(parts) { output = parts[0]; } }
+        });
+        const ctx = { ...methods, dailyProgressContractorId: 'parth_enterpeises', dailyProgressLocationId: locationId,
+            dailyProgressExportFrom: '2026-12-01', dailyProgressExportTo: '2026-12-01', dailyProgressExportFilter: 'issued',
+            dailyProgressExportItems: seed.items.filter(it => codes.includes(it.code)),
+            dailyProgressData: { contractors: [{ id: 'parth_enterpeises', name: 'Parth Enterprises' }] },
+            getDailyProgressExportFeederName: () => locationId, dailyProgressLocationKey: id => id,
+            getDailyProgressItemStock: () => ({ totalIssued: 10 }), showToast() {}
+        };
+        await ctx.downloadDailyProgressExcel(); assert.ok(output, locationId);
+        const wb = new ExcelJS.Workbook(); await wb.xlsx.load(output);
+        const rows = new Map();
+        wb.worksheets[0].eachRow(row => {
+            const code = String(row.getCell(2).value || '');
+            if (codes.includes(code)) { assert.equal(rows.has(code), false, locationId + ' duplicate ' + code); rows.set(code, row); }
+        });
+        assert.equal(rows.size, 4);
+        codes.forEach((code, i) => {
+            assert.equal(rows.get(code).getCell(3).value, names[i]);
+            assert.equal(rows.get(code).getCell(4).value, i === 1 ? 'NO' : 'KM');
+        });
+        assert.equal(rows.get('17005597').getCell(5).value, 2.542);
+        assert.equal(rows.get('17000120').getCell(5).value, 1.25);
+        assert.equal(rows.get('17001261').getCell(5).value, 0.5);
+        assert.equal(report.quantities['73'], 2542);
+        const grouped = ctx.getDailyProgressExportMaterials(seed.items.filter(it => it.code === '17000704'), '', stock.byContractorNorm.parthenterises.materials).find(row => row.code === '17000704');
+        assert.throws(() => ctx.getDailyProgressMaterialQuantity(grouped, { '43': 1 }), /conversion verify/);
+    }
+});

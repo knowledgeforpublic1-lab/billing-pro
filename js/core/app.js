@@ -1365,7 +1365,8 @@
                         }
                     }
                 }
-                return combined;
+                return typeof this.getDailyProgressExportMaterials === 'function'
+                    ? this.getDailyProgressExportMaterials(combined, this.dailyProgressDate) : combined;
             },
             dailyProgressActiveContractor() {
                 const list = this.dailyProgressContractors || [];
@@ -1719,11 +1720,11 @@
                         if (!matchName && !matchCode) return false;
                     }
                     if (filter === 'entered') {
-                        return Number(enteredMap[it.id]) > 0;
+                        return this.getDailyProgressEntryQty(it) > 0;
                     }
                     if (filter === 'issued') {
                         const stock = typeof this.getDailyProgressItemStock === 'function' ? this.getDailyProgressItemStock(it) : null;
-                        return (stock && stock.totalIssued > 0) || Number(enteredMap[it.id]) > 0;
+                        return (stock && stock.totalIssued > 0) || this.getDailyProgressEntryQty(it) > 0;
                     }
                     if (filter === 'overconsumed') {
                         const stock = typeof this.getDailyProgressItemStock === 'function' ? this.getDailyProgressItemStock(it) : null;

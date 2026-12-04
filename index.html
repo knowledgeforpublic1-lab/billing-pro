@@ -2199,7 +2199,7 @@
                                                 <div class="dp-qty-field">
                                                     <input type="number"
                                                            :aria-label="'Today consumed: ' + item.name"
-                                                           :value="dailyProgressQuantities[item.id] || ''"
+                                                           :value="getDailyProgressEntryQty(item) || ''"
                                                            @input="onDailyProgressQuantityChange(item.id, $event.target.value)"
                                                            placeholder="0"
                                                            min="0"
@@ -5171,10 +5171,10 @@
     <script defer src="js/sap-work-orders.js?v=20261202_wo_visibility"></script>
     <script defer src="js/data/default-daily-progress.js?v=20261116"></script>
     <script defer src="js/share-link.js?v=20261121_locations_share_v3"></script>
-    <script defer src="js/daily-progress.js?v=20261204_delete_loading"></script>
+    <script defer src="js/daily-progress.js?v=20261204_stock_catalog"></script>
     <script defer src="js/daily-progress-access.js?v=20261204_delete_loading"></script>
     <!-- Core Application (creates and mounts Vue app) -->
-    <script defer src="js/core/app.js?v=20261204_material_codes"></script>
+    <script defer src="js/core/app.js?v=20261204_stock_catalog"></script>
 </body>
 
 </html>

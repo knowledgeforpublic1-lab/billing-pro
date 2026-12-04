@@ -517,7 +517,7 @@
 
                                             <div class="col-qty qty-input-wrap">
                                                 <input type="number" min="0" step="any" inputmode="decimal"
-                                                    placeholder="0" :value="quantities[item.id] || ''"
+                                                    placeholder="0" :value="materialQuantity(item, quantities) || ''"
                                                     :aria-label="'Today consumed: ' + item.name"
                                                     :disabled="!canEnterLocation || busy || !canEditCurrentDate"
                                                     @input="onQuantityInput(item.id, $event.target.value)">
@@ -1277,7 +1277,8 @@
     <script src="js/daily-worker-auth.js?v=20261125_perm"></script>
     <script src="js/data/default-feeders.js?v=20261124_v1"></script>
     <script src="js/share-link.js?v=20261124_v1"></script>
-    <script src="js/daily-progress-standalone.js?v=20261130_shared_export"></script>
+    <script src="js/daily-progress.js?v=20261204_stock_catalog"></script>
+    <script src="js/daily-progress-standalone.js?v=20261204_stock_catalog"></script>
     <script>
         window.addEventListener('error', function (e) {
             var el = document.getElementById('app');

@@ -457,8 +457,13 @@
                 return Object.values(this.quantities).filter(q => Number(q) > 0).length;
             },
 
+            stockItems() {
+                const materials = Object.assign({}, ...this.findContractorStockBlocks(this.activeContractor).map(block => block.materials || {}));
+                if (!window.DailyProgressModule?.getDailyProgressExportMaterials) return this.items || [];
+                return window.DailyProgressModule.getDailyProgressExportMaterials.call({}, this.items || [], this.selectedDate, materials);
+            },
             issuedItemsCount() {
-                return this.items.filter(item => {
+                return this.stockItems.filter(item => {
                     const st = this.getItemStock(item);
                     return st.totalIssued > 0;
                 }).length;
@@ -466,12 +471,12 @@
 
             filteredItems() {
                 const q = (this.searchQuery || '').toLowerCase().trim();
-                return this.items.filter(item => {
+                return this.stockItems.filter(item => {
                     const matchSearch = !q || (item.name || '').toLowerCase().includes(q) || String(item.code || '').toLowerCase().includes(q);
                     if (!matchSearch) return false;
 
                     if (this.filterMode === 'entered') {
-                        return Number(this.quantities[item.id]) > 0;
+                        return this.materialQuantity(item, this.quantities) > 0;
                     }
                     if (this.filterMode === 'issued') {
                         const st = this.getItemStock(item);
@@ -1139,6 +1144,10 @@
                     return;
                 }
                 const num = Number(val);
+                const material = this.stockItems.find(item => String(item.id) === String(itemId));
+                const retained = { ...this.quantities };
+                for (const id of material?.quantityIds || []) delete retained[id];
+                this.quantities = retained;
                 if (num > 0) {
                     this.quantities = { ...this.quantities, [itemId]: num };
                 } else {
@@ -1213,7 +1222,7 @@
                 // 3. Total Consumed
                 const totalConsumed = (this.reports || [])
                     .filter(r => matchesContractor(r.contractorId, actC) && r.date <= curDate)
-                    .reduce((sum, r) => sum + (Number(r.quantities && r.quantities[item.id]) || 0), 0);
+                    .reduce((sum, r) => sum + this.materialQuantity(item, r.quantities), 0);
 
                 const balance = Math.round((totalIssued - totalConsumed) * 1000) / 1000;
 
@@ -1544,9 +1553,15 @@
                         (Date.parse(b.savedAt || b.updatedAt || '') || 0) - (Date.parse(a.savedAt || a.updatedAt || '') || 0))[0];
             },
 
+            materialQuantity(item, quantities) {
+                return window.DailyProgressModule?.getDailyProgressMaterialQuantity
+                    ? window.DailyProgressModule.getDailyProgressMaterialQuantity(item, quantities)
+                    : Number(quantities?.[item.id]) || 0;
+            },
             getExportDayQty(itemId, date) {
                 const rep = this.getExportDayReport(date);
-                return (rep && rep.quantities && Number(rep.quantities[itemId])) || 0;
+                const item = this.stockItems.find(row => String(row.id) === String(itemId)) || { id: itemId };
+                return this.materialQuantity(item, rep?.quantities);
             },
 
             getExportItemTotal(itemId) {
@@ -1564,7 +1579,7 @@
             },
 
             getExportPreviewItems() {
-                const items = this.items || [];
+                const items = this.stockItems || [];
                 const filter = this.exportFilter || 'active';
                 const q = String(this.exportSearch || '').trim().toLowerCase();
 
@@ -1634,7 +1649,7 @@
                     try {
                         if (!window.dailyProgressExportLoader) window.dailyProgressExportLoader = new Promise((resolve, reject) => {
                             const script = document.createElement('script');
-                            script.src = '/js/daily-progress.js?v=20261130_shared_export';
+                            script.src = '/js/daily-progress.js?v=20261204_parth_units';
                             script.onload = resolve;
                             script.onerror = () => { window.dailyProgressExportLoader = null; reject(new Error('Excel exporter load nahi hua. Retry karein.')); };
                             document.head.appendChild(script);
@@ -1648,6 +1663,7 @@
                     from: this.exportFrom, to: this.exportTo, filter: this.exportFilter,
                     items: this.items, reports: this.reports, dirty: this.dirty,
                     fetch: shareFetch, getStock: (item, asOf) => this.getItemStock(item, asOf),
+                    getMaterial: code => this.findContractorStockBlocks(this.activeContractor).find(block => block.materials?.[code])?.materials[code],
                     showToast: (message, type) => this.showToast(message, type),
                     onBusy: value => { this.busy = value; }
                 });
