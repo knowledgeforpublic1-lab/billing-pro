@@ -1327,7 +1327,7 @@
             dailyProgressSeedItems() {
                 const base = (window.DailyProgressSeed && window.DailyProgressSeed.items) || [];
                 const custom = (this.dailyProgressData && Array.isArray(this.dailyProgressData.customItems)) ? this.dailyProgressData.customItems : [];
-                const combined = custom.length ? [...base, ...custom] : [...base];
+                const combined = [...base, ...custom].map(item => ({ ...item }));
                 // Also include any issued SAP material codes for the active contractor that aren't in the static seed
                 const cid = this.dailyProgressContractorId;
                 const sapRoot = (typeof window !== 'undefined' && (window.ContractorSapStock || window.__customSapStock || window.DefaultContractorSapStock)) || null;
@@ -1343,7 +1343,14 @@
                         if (!candidateKeys.has(normFn(k)) && !candidateKeys.has(normFn(block.contractorName))) continue;
                         for (const [code, mat] of Object.entries(block.materials)) {
                             const cleanCode = String(code || (mat && mat.code) || '').trim();
-                            if (!cleanCode || knownCodes.has(cleanCode)) continue;
+                            if (!cleanCode) continue;
+                            if (knownCodes.has(cleanCode)) {
+                                // Keep stable entry IDs while matching the stock description.
+                                for (const item of combined) {
+                                    if (String(item.code || '').trim() === cleanCode && mat?.desc) item.name = mat.desc;
+                                }
+                                continue;
+                            }
                             if (Number((mat && (mat.netIssue !== undefined ? mat.netIssue : mat.issuedQty)) || 0) <= 0) continue;
                             knownCodes.add(cleanCode);
                             nextRow++;

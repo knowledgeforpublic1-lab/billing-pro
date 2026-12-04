@@ -239,3 +239,46 @@ test('Contractor spelling variants (parth_enterpeises vs parthenterises) both lo
     vmState.loadDailyProgressReportForDate('2026-11-26');
     assert.equal(vmState.dailyProgressQuantities['15'], 10);
 });
+
+test('Excel groups description variants by SAP code, sums legacy IDs once and uses contractor stock names', async () => {
+    const template = new ExcelJS.Workbook();
+    const sheet = template.addWorksheet('Progress');
+    for (const [row, code, name] of [[15, '00100', 'Cable old'], [16, '00100', 'Cable variant'], [17, '00200', 'Other team material']]) {
+        sheet.getCell('B' + row).value = code;
+        sheet.getCell('C' + row).value = name;
+        sheet.getCell('D' + row).value = 'M';
+    }
+    const bytes = await template.xlsx.writeBuffer();
+    const report = { date: '2026-12-01', quantities: { a: 2, b: 3, c: 0 } };
+    let output;
+    const { methods } = loadFrontendMethods({
+        fetch: async url => url.includes('/template') ? { ok: true, arrayBuffer: async () => bytes }
+            : { ok: true, json: async () => ({ success: true, reports: [report] }) },
+        Blob: class { constructor(parts) { output = parts[0]; } }
+    });
+    const a = { id: 'a', code: '00100', name: 'Cable old', unit: 'M', row: 15 };
+    const ctx = { ...methods,
+        dailyProgressContractorId: 'team-a', dailyProgressExportFrom: '2026-12-01', dailyProgressExportTo: '2026-12-01',
+        dailyProgressExportFilter: 'issued', dailyProgressSeedItems: [a, { ...a, id: 'b', row: 16, name: 'Cable variant' },
+            { id: 'c', code: '00200', name: 'Other team', unit: 'M', row: 17 }],
+        dailyProgressData: { contractors: [{ id: 'team-a', name: 'Team A' }], customItems: [a], reports: [report] },
+        getDailyProgressItemStock(item) {
+            this._dpStockMemo = { cid: 'team-a', contractorSap: { materials: { '00100': { desc: 'Authoritative cable name', uom: 'M' } } } };
+            return { totalIssued: item.code === '00100' ? 20 : 0 };
+        },
+        getDailyProgressExportFeederName: () => 'F1', dailyProgressLocationKey: () => '', showToast(msg) { if (/failed|error/i.test(msg)) throw Error(msg); }
+    };
+    await ctx.downloadDailyProgressExcel();
+    assert.ok(output);
+    const actual = new ExcelJS.Workbook(); await actual.xlsx.load(output);
+    const ws = actual.worksheets[0];
+    const rows = [];
+    ws.eachRow(row => { if (row.getCell(2).value === '00100') rows.push(row); });
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].getCell(3).value, 'Authoritative cable name');
+    assert.equal(rows[0].getCell(5).value, 5);
+    assert.equal(rows[0].getCell(35).value.result, 5);
+    assert.equal(JSON.stringify(report.quantities), JSON.stringify({ a: 2, b: 3, c: 0 }));
+    assert.equal(ctx.dailyProgressSeedItems[0].name, 'Cable old');
+    for (const row of ws.getSheetValues()) assert.notEqual(row?.[2], '00200');
+});

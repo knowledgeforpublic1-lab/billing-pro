@@ -652,14 +652,18 @@
                 this.startTaskProgress('Loading Daily Progress', 'Local & master data load ho raha hai...', 15);
             }
             try {
-                try { await originalInit.call(this); }
+                const serverData = this.dailyProgressRequest('data');
+                // Share this response with the base initializer instead of loading
+                // the full register twice in consecutive requests.
+                const initialCloudData = serverData.then(response => response.data || null).catch(() => null);
+                try { await originalInit.call(this, { cloudDataPromise: initialCloudData }); }
                 catch (e) { this.showToast(e.message, 'Alert'); }
                 try {
                     if (typeof this.updateTaskProgress === 'function') {
                         this.updateTaskProgress(35, 'Contractor stock & server data load ho raha hai...');
                     }
                     const [response] = await Promise.all([
-                        this.dailyProgressRequest('data'),
+                        serverData,
                         this.ensureDailyProgressStockReady()
                     ]);
                     if (response.data) {

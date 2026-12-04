@@ -665,6 +665,10 @@ window.StockImporterModule = {
             return;
         }
 
+        // Keep the File in the callback: the input has already been cleared.
+        if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() =>
+            this.handleStockFileUpload({ target: { files: [file], value: '' } }))) return;
+
         this.stockUploading = true;
         this.showToast('Reading and parsing stock file: ' + name + ' (Please wait)...', '⏳');
         await new Promise(r => setTimeout(r, 100));
@@ -780,6 +784,10 @@ window.StockImporterModule = {
             this.showToast(`Stock Updated! ${count} contractors synced${extraText}.`, 'Check');
         } catch (err) {
             console.error('[StockUpload Error]:', err);
+            if (/Admin verification required/i.test(err.message || '') && typeof this.openAdminModal === 'function') {
+                this.isAdminElevated = false;
+                this.openAdminModal(() => this.handleStockFileUpload({ target: { files: [file], value: '' } }));
+            }
             this.showToast('Stock update nahi hua: ' + (err.message || 'Unknown error'), 'Alert');
         } finally {
             this.stockUploading = false;

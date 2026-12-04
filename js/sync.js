@@ -85,7 +85,13 @@ window.SyncModule = {
         }
     },
     async deleteBillFromCloud(dataId) {
+        const wasLoading = this._isLoading;
+        const deletingActive = dataId === this.activeBillId;
+        if (deletingActive) this._isLoading = true;
         try {
+            // Finish any already-started save before deleting, so it cannot
+            // recreate the document after the delete response.
+            if (deletingActive && this._cloudSyncPromise) await this._cloudSyncPromise.catch(() => {});
             const headers = { 'Content-Type': 'application/json' };
             try { const k = localStorage.getItem('billing_api_key'); if (k) headers['x-api-key'] = k; } catch(e) {}
             const res = await fetch('/api/billing/delete', {
@@ -95,6 +101,10 @@ window.SyncModule = {
             });
             const data = await res.json();
             if (!res.ok || !data.success) {
+                if (res.status === 403 && /Admin verification required/i.test(data.error || '') && typeof this.openAdminModal === 'function') {
+                    this.isAdminElevated = false;
+                    this.openAdminModal(() => this.deleteBill({ dataId }));
+                }
                 throw new Error(data.error || 'Delete failed');
             }
             try { localStorage.removeItem('lk_billing_state_' + dataId); } catch(e) {}
@@ -102,6 +112,8 @@ window.SyncModule = {
         } catch(e) {
             this.showToast('Delete failed: ' + e.message, '⚠️');
             return false;
+        } finally {
+            if (deletingActive) this._isLoading = wasLoading;
         }
     },
     openSavedBillsManager(tab) {
@@ -980,6 +992,7 @@ window.SyncModule = {
     },
     async deleteBill(b) {
         if (!b) return;
+        if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.deleteBill(b))) return;
         if (b.dataId === this.activeBillId) {
             return this.discardActiveBill(b);
         }
@@ -1005,6 +1018,7 @@ window.SyncModule = {
         }
     },
     async deleteSelectedDashboardBills() {
+        if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.deleteSelectedDashboardBills())) return;
         const ids = (this.selectedDashboardBillIds || []).slice();
         if (ids.length === 0) {
             this.showToast('Pehle bills select karein', 'ℹ️');
@@ -1020,12 +1034,13 @@ window.SyncModule = {
         let hadActive = false;
 
         for (const id of ids) {
-            if (id === this.activeBillId) {
-                hadActive = true;
-            }
             try {
                 const success = await this.deleteBillFromCloud(id);
-                if (success) deletedCount++;
+                if (success) {
+                    deletedCount++;
+                    if (id === this.activeBillId) hadActive = true;
+                    this.selectedDashboardBillIds = this.selectedDashboardBillIds.filter(value => value !== id);
+                }
             } catch(e) {
                 console.error('Failed to delete bill ' + id, e);
             }
@@ -1056,13 +1071,13 @@ window.SyncModule = {
             try { await this.syncToMongoNow({ manual: true, force: true }); } catch(e) {}
         }
 
-        this.selectedDashboardBillIds = [];
         this._isLoading = false;
         await this.loadSavedBillsList();
         this.showToast(`${deletedCount} bills successfully delete ho gaye 🗑️`, '🗑️');
     },
     // 🗑️ Active (draft) bill ko DISCARD / DELETE karo — database se delete + BLANK workspace
     async discardActiveBill(targetBill) {
+        if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.discardActiveBill(targetBill))) return;
         const targetId = (targetBill && (targetBill.dataId || targetBill.id)) || this.activeBillId || 'main-billing-state';
         if (targetId === 'main-billing-state') {
             const ok = confirm(`Current workspace ko BLANK karna chahte hain?\n\n• Sari filled measurements aur amounts clear ho jayengi\n• SAP material mapping bilkul SAFE rahegi`);
@@ -1076,6 +1091,14 @@ window.SyncModule = {
         if (!ok) return;
 
         this.showToast(`Deleting bill [${name}]...`, '⏳');
+        // Preserve the current workspace unless the server acknowledges deletion.
+        const deleted = await this.deleteBillFromCloud(targetId);
+        if (!deleted) return;
+        if (targetId !== this.activeBillId) {
+            await this.loadSavedBillsList();
+            this.showToast(`Bill [${name}] delete ho gaya`, '🗑️');
+            return;
+        }
         // 1) Workspace BLANK karo — quantities/bill-no/invoice sab clear, SAP mapping intact
         this._isLoading = true;
         this.resetAllManualDataKeepMapping({ resetLocations: true });
@@ -1105,7 +1128,6 @@ window.SyncModule = {
         if (typeof this.takeSnapshot === 'function') this.takeSnapshot();
 
         // 3) Ab discarded bill ka doc database se delete karo
-        const deleted = await this.deleteBillFromCloud(targetId);
         if (deleted) {
             this.showToast(`Bill [${name}] delete ho gaya 🗑️ Blank workspace ready hai`, '🗑️');
         }

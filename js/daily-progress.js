@@ -164,7 +164,7 @@ window.DailyProgressModule = {
     },
     // ─── INITIALIZATION & PERSISTENCE ──────────────────────────────────────────
 
-    async initDailyProgress() {
+    async initDailyProgress(options = {}) {
         if (!this.dailyProgressDate) {
             this.dailyProgressDate = this.todayDateStr || new Date().toISOString().slice(0, 10);
         }
@@ -189,6 +189,7 @@ window.DailyProgressModule = {
 
         // Fetch latest cloud data to merge any reports/contractors entered via standalone link
         const cloudData = (async () => {
+            if (options.cloudDataPromise) return options.cloudDataPromise;
             try {
                 if (typeof fetch === 'function') {
                     const cRes = await fetch('/api/daily-progress/data');
@@ -961,6 +962,32 @@ window.DailyProgressModule = {
 
     // ─── EXCEL REPORT EXPORT ──────────────────────────────────────────────────
 
+    getDailyProgressExportMaterials(items, asOf) {
+        const groups = new Map();
+        for (const item of items) {
+            if (typeof this.getDailyProgressItemStock === 'function') this.getDailyProgressItemStock(item, asOf);
+            const code = String(item.code || '').trim();
+            const stock = this._dpStockMemo?.cid === this.dailyProgressContractorId
+                ? this._dpStockMemo.contractorSap?.materials?.[code] : null;
+            const unit = String(item.unit || '').trim().toUpperCase().replace(/^(NOS?|EA|EACH)$/, 'NO');
+            // Do not add unlike units (e.g. M and KM) without an explicit conversion.
+            const key = code ? code + '|' + unit : 'id:' + item.id;
+            let group = groups.get(key);
+            if (!group) {
+                group = { ...item, code, name: stock?.desc || item.name, quantityIds: [] };
+                groups.set(key, group);
+            }
+            for (const id of item.quantityIds || [item.id]) {
+                if (!group.quantityIds.includes(String(id))) group.quantityIds.push(String(id));
+            }
+        }
+        return [...groups.values()];
+    },
+
+    getDailyProgressMaterialQuantity(item, quantities) {
+        return (item.quantityIds || [item.id]).reduce((sum, id) => sum + (Number(quantities?.[id]) || 0), 0);
+    },
+
     getDailyProgressExportFeederName() {
         const id = this.dailyProgressLocationId;
         const location = (this.dailyProgressLocations || []).find(row => row.id === id) ||
@@ -997,9 +1024,9 @@ window.DailyProgressModule = {
                 engineer: 'SUPERVISOR'
             };
 
-            const baseSeedItems = this.dailyProgressExportItems || (window.DailyProgressSeed && window.DailyProgressSeed.items) || [];
+            const baseSeedItems = this.dailyProgressExportItems || this.dailyProgressSeedItems || (window.DailyProgressSeed && window.DailyProgressSeed.items) || [];
             const customSeedItems = (this.dailyProgressData && Array.isArray(this.dailyProgressData.customItems)) ? this.dailyProgressData.customItems : [];
-            const seedItems = [...baseSeedItems, ...customSeedItems];
+            const seedItems = this.getDailyProgressExportMaterials([...baseSeedItems, ...customSeedItems], to);
 
             // Calculate date range list
             const days = [];
@@ -1195,16 +1222,19 @@ window.DailyProgressModule = {
                         rowsByCode.get(code).push(r);
                     }
                 }
+                const assignedRows = new Set();
                 const resolvedRows = seedItems.map((it) => {
                     const code = String(it.code || '').trim();
                     const rowNum = Number(it.row) || 0;
                     if (rowNum >= 15 && rowNum <= 415) {
                         const tmplCode = String(ws.getCell('B' + rowNum).value || '').trim();
-                        if (!code || tmplCode === code) return rowNum;
+                        if ((!code || tmplCode === code) && !assignedRows.has(rowNum)) { assignedRows.add(rowNum); return rowNum; }
                     }
                     const matches = code ? rowsByCode.get(code) : null;
-                    if (matches && matches.length) return matches[0];
-                    return rowNum;
+                    const available = matches?.find(row => !assignedRows.has(row));
+                    const target = available || (rowNum && !assignedRows.has(rowNum) ? rowNum : 0);
+                    if (target) assignedRows.add(target);
+                    return target;
                 });
 
                 // Populate Date-wise Manpower, Machinery, Charges & Quantities
@@ -1245,7 +1275,7 @@ window.DailyProgressModule = {
                     seedItems.forEach((it, idx) => {
                         const targetRow = resolvedRows[idx];
                         if (!targetRow) return;
-                        const q = r && r.quantities && Number(r.quantities[it.id]);
+                        const q = this.getDailyProgressMaterialQuantity(it, r?.quantities);
                         if (q && q > 0) {
                             dayMaterialTotals[i] += q;
                             const qCell = ws.getCell(colLetter + targetRow);
@@ -1278,7 +1308,7 @@ window.DailyProgressModule = {
                     if (targetRow > maxItemRow) maxItemRow = targetRow;
                     const totalConsumedInChunk = chunk.reduce((sum, d) => {
                         const rep = reportsByDate.get(d);
-                        return sum + (Number(rep && rep.quantities && rep.quantities[it.id]) || 0);
+                        return sum + this.getDailyProgressMaterialQuantity(it, rep?.quantities);
                     }, 0);
                     grandTotalMaterials += totalConsumedInChunk;
                     const stock = typeof this.getDailyProgressItemStock === 'function' ? this.getDailyProgressItemStock(it, to) : null;
@@ -1286,7 +1316,7 @@ window.DailyProgressModule = {
                     const isVisible = exportFilter === 'all' ? true : exportFilter === 'issued' ? hasIssued : (hasIssued || totalConsumedInChunk > 0 || !!it.custom);
                     if (isVisible) visibleRowSet.add(targetRow);
                     rowTotalsMap.set(targetRow, (rowTotalsMap.get(targetRow) || 0) + totalConsumedInChunk);
-                    if (it.custom) {
+                    {
                         ws.getCell('B' + targetRow).value = it.code || '';
                         ws.getCell('C' + targetRow).value = it.name || '';
                         ws.getCell('D' + targetRow).value = it.unit || '';
@@ -1300,7 +1330,7 @@ window.DailyProgressModule = {
                 let effectiveGrandRowNum = 416;
                 let effectiveRemarkHdrRow = 418;
                 let effectiveRemarkStartRow = 419;
-                if (exportFilter !== 'all') {
+                {
                     // Unmerge remarks rows before splicing so merges don't point to stale row indices
                     for (let r = 418; r <= 444; r++) {
                         try { ws.unMergeCells(`A${r}:${totalColLetter}${r}`); } catch (_) { }

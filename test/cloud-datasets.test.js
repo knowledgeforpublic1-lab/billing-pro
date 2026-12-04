@@ -31,9 +31,28 @@ function fixture({ withDocument = false } = {}) {
         return { ok: true, status: 200, headers: new Headers({ 'x-billing-storage-versions': JSON.stringify({ [key]: { v: version, s: null } }) }), json: async () => ({ success: true, data: structuredClone(remote) }) };
     };
     vm.runInNewContext(fs.readFileSync('js/cloud-datasets.js', 'utf8'), { window: global, fetch, console, CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } } });
-    return { api: global.BillingCloudDatasets, cache, requests, events, key, document: global.document, setStatus: value => { status = value; }, updateRemote: data => { remote = data; version++; },
+    return { global, api: global.BillingCloudDatasets, cache, requests, events, key, document: global.document, setStatus: value => { status = value; }, updateRemote: data => { remote = data; version++; },
         setOffline: value => { offline = value; }, postGate: fn => { postGate = fn; } };
 }
+
+test('a previous admin-denied stock upload can be verified and retried after reload without selecting a file', async () => {
+    const f = fixture({ withDocument: true });
+    f.cache.set('billing_drive_dataset_stockMaster', {
+        data: { qty: 17 }, pending: true, operationId: 'old-upload',
+        errorMessage: 'Admin verification required', errorStatus: 403,
+        base: { [f.key]: { v: 1, s: null } }
+    });
+    let verifiedRetry;
+    f.global.vm = { checkAdminAccess(callback) { verifiedRetry = callback; return false; } };
+    await f.api.load('stockMaster', null);
+    const card = f.document.body.children[0];
+    await card.querySelectorAll('button')[0].onclick();
+    assert.equal(f.requests.length, 0, 'No write before admin verification');
+    await verifiedRetry();
+    assert.equal(f.cache.get('billing_drive_dataset_stockMaster').pending, false);
+    assert.equal(f.events[0].detail.data.qty, 17);
+    assert.equal(f.document.body.children.length, 0);
+});
 
 test('active uploads show progress, block resolution actions and confirm success only after acknowledgement', async () => {
     const f = fixture({ withDocument: true });

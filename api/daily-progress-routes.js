@@ -245,12 +245,12 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
         finally { if (inFlightStockRead === work) inFlightStockRead = null; }
     }
 
-    async function buildContractorStockSlice(query) {
+    async function buildContractorStockSlice(query, forceFresh = true) {
         if (!query || query.length > 150 || !/^[\w .&(),'/-]+$/.test(query)) {
             throw Object.assign(new Error('Invalid contractor'), { status: 400 });
         }
         const [stock, dpConfig] = await Promise.all([
-            currentStock(true),
+            currentStock(forceFresh),
             db.getDefaultConfig('dailyProgressData')
         ]);
         const byNorm = stock.byContractorNorm || {};
@@ -645,7 +645,7 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
     }));
     adminRouter.get('/stock/:contractorId', auth.requireAdmin, handle(async (req, res) => {
         const query = String(req.params.contractorId || '').trim();
-        const slice = await buildContractorStockSlice(query);
+        const slice = await buildContractorStockSlice(query, false);
         res.json({ success: true, contractorId: query, ...slice });
     }));
     adminRouter.post('/auxiliary', auth.requireAdmin, handle(async (req, res) => {
