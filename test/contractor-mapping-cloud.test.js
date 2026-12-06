@@ -111,7 +111,7 @@ test('successful admin verification automatically saves pending profiles once wi
     assert.equal(app.adminPendingCallback, null); assert.equal(app.adminPasswordInput, '');
     assert.equal(app.authBusy, false); assert.equal(app.isAdminElevated, true);
     assert.match(messages[0], /Admin access verified/);
-    assert.match(messages.at(-1), /mapping save ho gayi/);
+    assert.match(messages.at(-1), /mapping saved/);
 });
 
 test('confirmed local cache acknowledgement survives reload of a stale dirty bill snapshot', () => {
