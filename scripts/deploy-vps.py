@@ -67,9 +67,13 @@ def deploy(auto=False, ref='master'):
             run('docker','run','--rm','--memory','256m',image,'npm','audit','--omit=dev','--audit-level=moderate','--fetch-timeout=15000','--fetch-retries=0',stdout=log,stderr=subprocess.STDOUT)
     candidate='billing-pro-candidate-'+sha[:12]
     rollback='billing-pro-rollback-'+time.strftime('%Y%m%d-%H%M%S')
+    limits=[]
+    for flag,key in [('--memory','Memory'),('--memory-swap','MemorySwap')]:
+        value=current.get('HostConfig',{}).get(key,0)
+        if value:limits.extend([flag,str(value)])
     created=False;switched=False;renamed_old=False
     try:
-        run('docker','run','-d','--name',candidate,'--label',LABEL,'--label','com.billingpro.release='+sha,'--restart','unless-stopped','--network','studio-production_default','--memory','384m','--env-file',str(envfile),'-e','BILLING_RELEASE='+sha,image,stdout=subprocess.DEVNULL)
+        run('docker','run','-d','--name',candidate,'--label',LABEL,'--label','com.billingpro.release='+sha,'--restart','unless-stopped','--network','studio-production_default',*limits,'--log-opt','max-size=10m','--log-opt','max-file=3','--env-file',str(envfile),'-e','BILLING_RELEASE='+sha,image,stdout=subprocess.DEVNULL)
         created=True;health(candidate,sha)
         # Exercise the formerly failing cold reader without creating production records.
         code="const db=require('./api/db');const auth=require('./api/auth')({db,config:require('./api/auth-settings')});const workers=require('./api/daily-worker-auth')({db,auth});const routes=require('./api/daily-progress-routes')({db,auth,workers});routes.readData(true).then(x=>{console.log('Cold reader verified; reports:',x.reports.length);process.exit(0)}).catch(e=>{console.error(e.message);process.exit(1)})"
