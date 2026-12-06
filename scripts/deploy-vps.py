@@ -62,7 +62,7 @@ def deploy(auto=False, ref='master'):
         print('Building and testing release',sha[:12],flush=True)
         if not reuse_verified:
             run(*base,'--build-arg','BILLING_INCLUDE_DEV=1','-t',audit,str(ROOT),stdout=log,stderr=subprocess.STDOUT)
-            run('docker','run','--rm','--memory','384m','--cpus','0.5','-e','NODE_ENV=test','-v',str(ROOT/'test')+':/app/test:ro',audit,'npm','test',stdout=log,stderr=subprocess.STDOUT)
+            run('docker','run','--rm','--memory','512m','--cpus','0.5','-e','NODE_ENV=test','-e','NODE_OPTIONS=--max-old-space-size=384','-v',str(ROOT/'test')+':/app/test:ro',audit,'npm','run','test:vps',stdout=log,stderr=subprocess.STDOUT)
             run(*base,'-t',image,str(ROOT),stdout=log,stderr=subprocess.STDOUT)
             run('docker','run','--rm','--memory','256m',image,'npm','audit','--omit=dev','--audit-level=moderate','--fetch-timeout=15000','--fetch-retries=0',stdout=log,stderr=subprocess.STDOUT)
     candidate='billing-pro-candidate-'+sha[:12]
