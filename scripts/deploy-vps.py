@@ -12,6 +12,12 @@ def output(*args):
     return subprocess.check_output(list(args), text=True).strip()
 def inspect(name):
     return json.loads(output('docker', 'inspect', name))[0]
+def verification_inputs():
+    digest=hashlib.sha256()
+    for name in output('git','-C',str(ROOT),'ls-files').splitlines():
+        if name.startswith(('api/','js/','css/','test/','public/')) or name.endswith('.html') or name in ('server.js','package.json','package-lock.json','Dockerfile.vps','.dockerignore','scripts/run-tests.js','scripts/run-vps-tests.js','scripts/software_health_check.js'):
+            digest.update(name.encode()+b'\0'+(ROOT/name).read_bytes())
+    return digest.hexdigest()
 def health(name, sha):
     code = "fetch('http://127.0.0.1:4000/api/health',{signal:AbortSignal.timeout(5000)}).then(r=>r.json()).then(x=>{if(!x.ok||x.release!==process.env.BILLING_RELEASE)process.exit(1)}).catch(()=>process.exit(1))"
     for attempt in range(15):
@@ -61,10 +67,17 @@ def deploy(auto=False, ref='master'):
     with logpath.open('w') as log:
         print('Building and testing release',sha[:12],flush=True)
         if not reuse_verified:
-            run(*base,'--build-arg','BILLING_INCLUDE_DEV=1','-t',audit,str(ROOT),stdout=log,stderr=subprocess.STDOUT)
-            run('docker','run','--rm','--memory','512m','--cpus','0.5','-e','NODE_ENV=test','-e','NODE_OPTIONS=--max-old-space-size=384','-v',str(ROOT/'test')+':/app/test:ro',audit,'npm','run','test:vps',stdout=log,stderr=subprocess.STDOUT)
             run(*base,'-t',image,str(ROOT),stdout=log,stderr=subprocess.STDOUT)
             run('docker','run','--rm','--memory','256m',image,'npm','audit','--omit=dev','--audit-level=moderate','--fetch-timeout=15000','--fetch-retries=0',stdout=log,stderr=subprocess.STDOUT)
+            version=output('docker','run','--rm',image,'node','--version')
+            inputs=verification_inputs()
+            cachepath=STATE/'verified-inputs.json'
+            cache=json.loads(cachepath.read_text()) if cachepath.exists() else {}
+            if cache.get('inputs')!=inputs or cache.get('node')!=version:
+                run(*base,'--build-arg','BILLING_INCLUDE_DEV=1','-t',audit,str(ROOT),stdout=log,stderr=subprocess.STDOUT)
+                run('docker','run','--rm','--memory','512m','--cpus','0.5','-e','NODE_ENV=test','-e','NODE_OPTIONS=--max-old-space-size=384','-v',str(ROOT/'test')+':/app/test:ro',audit,'npm','run','test:vps',stdout=log,stderr=subprocess.STDOUT)
+                cachepath.write_text(json.dumps({'inputs':inputs,'node':version,'source_release':sha,'verified_at':time.time()}))
+            else:print('Reused passing checks for identical application, test and dependency inputs on',version,flush=True)
     candidate='billing-pro-candidate-'+sha[:12]
     rollback='billing-pro-rollback-'+time.strftime('%Y%m%d-%H%M%S')
     limits=[]
@@ -82,7 +95,7 @@ def deploy(auto=False, ref='master'):
         run('docker','rename','billing-pro',rollback);renamed_old=True
         run('docker','rename',candidate,'billing-pro');switched=True
         public_health(sha)
-        for name in ['js/daily-progress-standalone.js','js/daily-progress.js','index.html']:
+        for name in ['js/daily-progress-standalone.js','js/daily-progress.js','daily-progress.html']:
             body=subprocess.check_output(['curl','--resolve',DOMAIN+':443:127.0.0.1','--max-time','8','--silent','--fail','https://'+DOMAIN+'/'+name+'?release='+sha])
             if hashlib.sha256(body).digest()!=hashlib.sha256((ROOT/name).read_bytes()).digest():raise RuntimeError('Public file mismatch: '+name)
     except Exception:
