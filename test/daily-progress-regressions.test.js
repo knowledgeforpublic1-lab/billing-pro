@@ -144,7 +144,7 @@ test('Excel export handles 28-day Feb, 29-day leap Feb, 30-day, and 31-day month
         assert.equal(ws.getCell('X6').value.formula, 'SUM(X8:X10)');
         assert.equal(ws.getCell('X6').value.result || 0, 0);
         assert.equal(ws.getCell('A18').value, 'Remark Date wise');
-        assert.equal(ws.getCell('A19').value, `${tc.to}: Done ${tc.to}`);
+        assert.equal(ws.getCell('A19').value, `${tc.to.split('-').reverse().join('-')}: Done ${tc.to}`);
     }
 });
 
@@ -155,7 +155,9 @@ for (const page of ['dashboard', 'shared']) {
         const context = {
             window: { ExcelJS, DailyProgressSeed: seed, location: { search: '?contractor=team-a' } },
             console, URLSearchParams,
-            fetch: async () => ({ ok: true, arrayBuffer: async () => fs.readFileSync('public/daily-progress-template.xlsx') }),
+            fetch: async url => url.startsWith('/api/daily-progress/export-data?')
+                ? { ok: true, json: async () => ({ success: true, reports: reports.filter(row => row.contractorId !== 'team-b' && row.locationId === 'site-a') }) }
+                : { ok: true, arrayBuffer: async () => fs.readFileSync('public/daily-progress-template.xlsx') },
             Blob: class { constructor(parts) { output = Buffer.from(parts[0]); } },
             URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} },
             document: { body: { appendChild() {}, removeChild() {} }, createElement: () => ({ click() {} }) },
@@ -185,6 +187,7 @@ for (const page of ['dashboard', 'shared']) {
             assert.equal(app.getDailyProgressExportQty('15', '2026-11-24'), 7.5);
             await app.downloadDailyProgressExcel();
         } else {
+            vm.runInNewContext(fs.readFileSync('js/daily-progress.js', 'utf8'), context);
             vm.runInNewContext(fs.readFileSync('js/daily-progress-standalone.js', 'utf8'), context);
             Object.assign(app, { contractors, reports, locations, selectedContractorId: 'team-a', selectedLocationId: 'site-a',
                 exportFrom: '2026-11-24', exportTo: '2026-11-25', showToast(message) { this.toast = message; } });

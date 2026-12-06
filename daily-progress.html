@@ -834,6 +834,7 @@
                                     <input type="date" v-model="exportTo" title="End Date">
                                 </div>
                                 <div class="dp-excel-quick-ranges">
+                                    <button type="button" @click="setExportRange('selected_month')" title="Selected entry month">Entry Month</button>
                                     <button type="button" @click="setExportRange('current_month')"
                                         title="Current Month">This Month</button>
                                     <button type="button" @click="setExportRange('prev_month')"
@@ -1281,8 +1282,8 @@
     <script src="js/daily-worker-auth.js?v=20261125_perm"></script>
     <script src="js/data/default-feeders.js?v=20261124_v1"></script>
     <script src="js/share-link.js?v=20261124_v1"></script>
-    <script src="js/daily-progress.js?v=20261206_date_fix"></script>
-    <script src="js/daily-progress-standalone.js?v=20261206_unit_date"></script>
+    <script src="js/daily-progress.js?v=20261206_excel_fix"></script>
+    <script src="js/daily-progress-standalone.js?v=20261206_excel_fix"></script>
     <script>
         window.addEventListener('error', function (e) {
             var el = document.getElementById('app');

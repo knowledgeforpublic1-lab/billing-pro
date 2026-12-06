@@ -483,6 +483,27 @@
                     return message ? [{ code: item.code, message }] : [];
                 });
             },
+            exportReportsByDay() {
+                const result = new Map(), location = locationKey(this.selectedLocationId);
+                for (const report of this.contractorReports) {
+                    if (locationKey(report.locationId) !== location) continue;
+                    const date = normDate(report.date), previous = result.get(date);
+                    const delta = Number(report.version || 0) - Number(previous?.version || 0);
+                    if (!previous || delta > 0 || (delta === 0 && (Date.parse(report.savedAt || report.updatedAt || '') || 0) >= (Date.parse(previous.savedAt || previous.updatedAt || '') || 0))) result.set(date, report);
+                }
+                return result;
+            },
+            exportMaterialsById() {
+                return new Map(this.stockItems.map(item => [String(item.id), item]));
+            },
+            exportItemTotals() {
+                const days = this.getExportDays(), result = new Map();
+                for (const item of this.stockItems) {
+                    const values = days.map(date => this.materialQuantity(item, this.exportReportsByDay.get(date)?.quantities));
+                    result.set(String(item.id), values.some(value => value === null) ? null : values.reduce((sum, value) => sum + value, 0));
+                }
+                return result;
+            },
             issuedItemsCount() {
                 return this.stockItems.filter(item => {
                     const st = this.getItemStock(item);
@@ -1593,17 +1614,14 @@
                 const days = [];
                 const dStart = new Date(this.exportFrom + 'T00:00:00Z');
                 const dEnd = new Date(this.exportTo + 'T00:00:00Z');
-                for (let d = new Date(dStart); d <= dEnd; d.setUTCDate(d.getUTCDate() + 1)) {
+                for (let d = new Date(dStart); d <= dEnd && days.length < 62; d.setUTCDate(d.getUTCDate() + 1)) {
                     days.push(d.toISOString().slice(0, 10));
                 }
                 return days.slice(0, 62);
             },
 
             getExportDayReport(date) {
-                const day = normDate(date), location = locationKey(this.selectedLocationId);
-                return this.contractorReports.filter(r => normDate(r.date) === day && locationKey(r.locationId) === location)
-                    .sort((a, b) => Number(b.version || 0) - Number(a.version || 0) ||
-                        (Date.parse(b.savedAt || b.updatedAt || '') || 0) - (Date.parse(a.savedAt || a.updatedAt || '') || 0))[0];
+                return this.exportReportsByDay.get(normDate(date));
             },
 
             materialQuantity(item, quantities) {
@@ -1624,14 +1642,12 @@
             },
             getExportDayQty(itemId, date) {
                 const rep = this.getExportDayReport(date);
-                const item = this.stockItems.find(row => String(row.id) === String(itemId)) || { id: itemId };
+                const item = this.exportMaterialsById.get(String(itemId)) || { id: itemId };
                 return this.materialQuantity(item, rep?.quantities);
             },
 
             getExportItemTotal(itemId) {
-                const days = this.getExportDays();
-                const quantities = days.map(d => this.getExportDayQty(itemId, d));
-                return quantities.some(qty => qty === null) ? null : quantities.reduce((sum, qty) => sum + qty, 0);
+                return this.exportItemTotals.get(String(itemId)) ?? (this.exportItemTotals.has(String(itemId)) ? null : 0);
             },
 
             getExportDayManpower(date, key) {
@@ -1658,21 +1674,27 @@
                     const stock = this.getItemStock(it);
                     const totalRangeConsumed = this.getExportItemTotal(it.id);
                     if (filter === 'entered') {
-                        return totalRangeConsumed > 0;
+                        return totalRangeConsumed === null || totalRangeConsumed > 0;
                     }
                     if (filter === 'issued') {
                         return (stock && stock.totalIssued > 0);
                     }
-                    return (stock && stock.totalIssued > 0) || totalRangeConsumed > 0;
+                    return (stock && stock.totalIssued > 0) || totalRangeConsumed === null || totalRangeConsumed > 0;
                 });
             },
 
             openExportTab() {
-                this.setExportRange('current_month');
+                this.setExportRange('selected_month');
                 this.currentTab = 'download';
             },
 
             setExportRange(rangeType) {
+                if (rangeType === 'selected_month') {
+                    const [year, month] = this.selectedDate.split('-').map(Number);
+                    this.exportFrom = `${year}-${String(month).padStart(2, '0')}-01`;
+                    this.exportTo = `${year}-${String(month).padStart(2, '0')}-${new Date(Date.UTC(year, month, 0)).getUTCDate()}`;
+                    return;
+                }
                 const now = new Date();
                 const year = now.getFullYear();
                 const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -1710,11 +1732,12 @@
             },
 
             async downloadExcelReport() {
+                if (this.busy) return;
                 if (!window.DailyProgressModule?.downloadSharedExcel) {
                     try {
                         if (!window.dailyProgressExportLoader) window.dailyProgressExportLoader = new Promise((resolve, reject) => {
                             const script = document.createElement('script');
-                            script.src = '/js/daily-progress.js?v=20261206_date_fix';
+                            script.src = '/js/daily-progress.js?v=20261206_excel_fix';
                             script.onload = resolve;
                             script.onerror = () => { window.dailyProgressExportLoader = null; reject(new Error('Excel exporter load nahi hua. Retry karein.')); };
                             document.head.appendChild(script);

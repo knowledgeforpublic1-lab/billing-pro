@@ -1023,6 +1023,30 @@ window.DailyProgressModule = {
         return Math.round(value * 1e9) / 1e9;
     },
 
+    getDailyProgressExportUnitRows(items, reports) {
+        // Preserve incompatible historical units in explicit rows, never guess a conversion.
+        return items.flatMap(item => {
+            const incompatible = (item.quantityIds || [item.id]).filter(id => item.quantityFactors?.[id] === null);
+            if (!incompatible.length) return [item];
+            const stockRow = { ...item, quantityIds: (item.quantityIds || [item.id]).filter(id => !incompatible.includes(id)) };
+            const savedUnits = new Map();
+            for (const id of incompatible) {
+                if (!reports.some(report => Number(report.quantities?.[id]) > 0)) continue;
+                const unit = item.quantityUnits?.[id] || 'Unknown';
+                let row = savedUnits.get(unit);
+                if (!row) {
+                    row = { ...item, id: `saved-unit:${item.code}:${unit}`, unit,
+                        name: `${item.name} (saved unit; verify against stock ${item.unit})`,
+                        quantityIds: [], quantityFactors: {}, savedUnitConflict: true };
+                    savedUnits.set(unit, row);
+                }
+                row.quantityIds.push(id);
+                row.quantityFactors[id] = 1;
+            }
+            return [stockRow, ...savedUnits.values()];
+        });
+    },
+
     getDailyProgressEntryQty(item) {
         return this.getDailyProgressMaterialQuantity(item, this.dailyProgressQuantities);
     },
@@ -1119,7 +1143,8 @@ window.DailyProgressModule = {
                 }
             }
 
-            const seedItems = this.getDailyProgressExportMaterials([...baseSeedItems, ...customSeedItems], to, stockMaterials);
+            const seedItems = this.getDailyProgressExportUnitRows(
+                this.getDailyProgressExportMaterials([...baseSeedItems, ...customSeedItems], to, stockMaterials), [...reportsByDate.values()]);
             // Check if selected date range has any actual progress data
             let hasAnyRangeData = false;
             for (const rep of reportsByDate.values()) {
@@ -1332,9 +1357,9 @@ window.DailyProgressModule = {
                         return sum + this.getDailyProgressMaterialQuantity(it, rep?.quantities);
                     }, 0);
                     grandTotalMaterials += totalConsumedInChunk;
-                    const stock = typeof this.getDailyProgressItemStock === 'function' ? this.getDailyProgressItemStock(it, to) : null;
+                    const stock = !it.savedUnitConflict && typeof this.getDailyProgressItemStock === 'function' ? this.getDailyProgressItemStock(it, to) : null;
                     const hasIssued = !!(stock && stock.totalIssued > 0);
-                    const isVisible = exportFilter === 'all' ? true : exportFilter === 'issued' ? hasIssued : (hasIssued || totalConsumedInChunk > 0 || !!it.custom);
+                    const isVisible = it.savedUnitConflict ? totalConsumedInChunk > 0 : exportFilter === 'all' ? true : exportFilter === 'entered' ? totalConsumedInChunk > 0 : exportFilter === 'issued' ? hasIssued : (hasIssued || totalConsumedInChunk > 0 || !!it.custom);
                     if (isVisible) visibleRowSet.add(targetRow);
                     rowTotalsMap.set(targetRow, (rowTotalsMap.get(targetRow) || 0) + totalConsumedInChunk);
                     {
