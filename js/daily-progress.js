@@ -1921,23 +1921,20 @@ window.DailyProgressModule = {
         return copied;
     },
 
-    getDailyProgressContractorShareUrl(cid, dt) {
+    getDailyProgressContractorShareUrl(cid) {
         const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
-        const normD = (this.normalizeDailyProgressDate && this.normalizeDailyProgressDate(dt || this.dailyProgressDate)) || dt || this.dailyProgressDate || '';
-        return `${origin}/daily-progress.html?contractor=${encodeURIComponent(cid)}&date=${encodeURIComponent(normD)}${this.dailyProgressLocationQuery(cid)}`;
+        return `${origin}/daily-progress.html?contractor=${encodeURIComponent(cid)}${this.dailyProgressLocationQuery(cid)}`;
     },
 
-    getDailyProgressContractorWhatsappUrl(c, dt) {
-        const url = this.getDailyProgressContractorShareUrl(c.id, dt);
-        const normD = (this.normalizeDailyProgressDate && this.normalizeDailyProgressDate(dt || this.dailyProgressDate)) || dt || this.dailyProgressDate || '';
-        const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nDate: ${normD}\nLink: ${url}`;
+    getDailyProgressContractorWhatsappUrl(c) {
+        const url = this.getDailyProgressContractorShareUrl(c.id);
+        const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today's work date (IST)\nLink: ${url}`;
         return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
     },
 
     openDailyProgressShareModal() {
         this.dailyProgressShareSelectedContractor = this.dailyProgressActiveContractor;
         this.dailyProgressShareSearch = '';
-        this.dailyProgressShareDate = this.dailyProgressDate || (new Date().toISOString().slice(0, 10));
         this.dailyProgressModal = 'share';
         if (typeof this.$nextTick === 'function') {
             this.$nextTick(() => {
@@ -1950,10 +1947,8 @@ window.DailyProgressModule = {
 
     copyDailyProgressShareLink() {
         this.openDailyProgressShareModal();
-        const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
         const cid = this.dailyProgressContractorId || this.selectedContractorId || (this.dailyProgressActiveContractor && this.dailyProgressActiveContractor.id) || '';
-        const dt = (this.normalizeDailyProgressDate && this.normalizeDailyProgressDate(this.dailyProgressDate)) || this.dailyProgressDate || '';
-        const url = `${origin}/daily-progress.html?contractor=${encodeURIComponent(cid)}&date=${encodeURIComponent(dt)}${this.dailyProgressLocationQuery(cid)}`;
+        const url = this.getDailyProgressContractorShareUrl(cid);
 
         return this.copyDailyProgressShareUrl(url);
     }

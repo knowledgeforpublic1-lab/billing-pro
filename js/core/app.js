@@ -534,7 +534,6 @@
                 dailyProgressContractorSearch: '',
                 dailyProgressShareSearch: '',
                 dailyProgressShareSelectedContractor: null,
-                dailyProgressShareDate: '',
                 dailyProgressExportFrom: (function() {
                     const now = new Date();
                     const y = now.getFullYear();
@@ -1447,16 +1446,13 @@
                 return this.filterDailyProgressWorkers(this.dailyProgressWorkers, this.dailyProgressUserSearch);
             },
             dailyProgressCurrentShareUrl() {
-                const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
                 const c = this.dailyProgressShareSelectedContractor || this.dailyProgressActiveContractor || {};
                 const cid = c.id || '';
-                const dt = this.dailyProgressShareDate || this.dailyProgressDate || '';
-                return `${origin}/daily-progress.html?contractor=${encodeURIComponent(cid)}&date=${encodeURIComponent(dt)}${this.dailyProgressLocationQuery(cid)}`;
+                return this.getDailyProgressContractorShareUrl(cid);
             },
             dailyProgressWhatsappShareUrl() {
                 const c = this.dailyProgressShareSelectedContractor || this.dailyProgressActiveContractor || {};
-                const dt = this.dailyProgressShareDate || this.dailyProgressDate || '';
-                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nDate: ${dt}\nLink: ${this.dailyProgressCurrentShareUrl}`;
+                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today's work date (IST)\nLink: ${this.dailyProgressCurrentShareUrl}`;
                 return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
             },
             dailyProgressReports() {

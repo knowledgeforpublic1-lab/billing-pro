@@ -27,6 +27,9 @@ test('opening and copying a main-page share link leaves drafts untouched and sel
     assert.equal(app.dailyProgressData.reports[0].version, 7);
     assert.equal(app.dailyProgressData.reports[0].quantities[15], 12);
     assert.equal(selections, 1);
+    const link = new URL(app.getDailyProgressContractorShareUrl('synthetic', '2026-11-21'));
+    assert.equal(link.searchParams.has('date'), false, 'Dashboard links always open the current day');
+    assert.equal(link.searchParams.get('location'), app.dailyProgressLocationId);
 });
 
 test('the share page remains usable after the browser denies clipboard access', async () => {

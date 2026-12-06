@@ -15,10 +15,31 @@
     let requestContractor = linkContractor;
     const shareStorageKey = 'billing_daily_progress_share:' + encodeURIComponent(linkContractor);
     const readShareCache = () => localStorage.getItem(shareStorageKey) || localStorage.getItem('billing_daily_progress');
-    function shareFetch(url, options = {}) {
-        return fetch(url, { ...options, credentials: 'same-origin', headers: {
+    async function shareFetch(url, options = {}) {
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const bounded = async task => {
+            if (!controller) return task();
+            let timer;
+            try {
+                return await Promise.race([
+                    Promise.resolve().then(task),
+                    new Promise((_, reject) => {
+                        timer = setTimeout(() => {
+                            reject(new Error('Server ka jawab nahi aaya. Entry save confirm nahi hui; dobara try karein.'));
+                            controller.abort();
+                        }, 20000);
+                    })
+                ]);
+            } finally { clearTimeout(timer); }
+        };
+        const response = await bounded(() => fetch(url, { ...options, ...(controller ? { signal: controller.signal } : {}), credentials: 'same-origin', headers: {
             ...(options.headers || {}), 'X-DP-Share-Contractor': encodeURIComponent(requestContractor)
-        } });
+        } }));
+        return {
+            ok: response.ok, status: response.status,
+            json: () => bounded(() => response.json()),
+            arrayBuffer: () => bounded(() => response.arrayBuffer())
+        };
     }
 
     function getTodayStr() {
@@ -93,12 +114,12 @@
             const params = new URLSearchParams(window.location.search);
             const rawQueryContractor = params.get('contractor') || params.get('c') || '';
             const queryContractor = rawQueryContractor.toLowerCase() === 'all' ? '' : rawQueryContractor;
-            const queryDate = normDate(params.get('date') || params.get('d') || '');
 
             return {
                 sidebarOpen: false,
                 currentTab: 'entry', // 'entry' | 'stock' | 'history' | 'download'
-                selectedDate: queryDate || getTodayStr(),
+                // Reusable links, including older dated links, always open today's IST entry.
+                selectedDate: getTodayStr(),
                 selectedContractorId: queryContractor || '',
                 selectedLocationId: params.get('location') || '',
                 locations: (typeof window !== 'undefined' && window.DefaultFeeders) ? [...window.DefaultFeeders.list] : [],
@@ -172,8 +193,7 @@
                 contractorSearchText: '',
                 showShareModal: false,
                 shareContractorSearch: '',
-                shareSelectedContractor: null,
-                shareLinkDate: getTodayStr()
+                shareSelectedContractor: null
             };
         },
 
@@ -283,13 +303,6 @@
             isAdmin() {
                 return false; // Administrative actions belong to the Billing dashboard, never shared links.
             },
-            hasReportContent(r) {
-                if (!r) return false;
-                const hasQty = Object.values(r.quantities || {}).some(v => Number(v) > 0);
-                const hasMp = Object.values(r.manpower || {}).some(v => Number(v) > 0);
-                const hasRem = Boolean(String(r.remarks || '').trim());
-                return hasQty || hasMp || hasRem;
-            },
             isCurrentDateLocked() {
                 const actC = this.activeContractor || {};
                 const curDate = normDate(this.selectedDate);
@@ -364,17 +377,14 @@
             },
 
             currentShareUrl() {
-                const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
                 const c = this.shareSelectedContractor || this.activeContractor || {};
                 const cid = c.id || '';
-                const dt = this.shareLinkDate || this.selectedDate || '';
-                return `${origin}/daily-progress.html?contractor=${encodeURIComponent(cid)}&date=${encodeURIComponent(dt)}${cid === this.selectedContractorId && this.selectedLocationId ? "&location=" + encodeURIComponent(this.selectedLocationId) : ""}`;
+                return this.getContractorShareUrl(cid);
             },
 
             whatsappShareUrl() {
                 const c = this.shareSelectedContractor || this.activeContractor || {};
-                const dt = this.shareLinkDate || this.selectedDate || '';
-                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nDate: ${dt}\nLink: ${this.currentShareUrl}`;
+                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today's work date (IST)\nLink: ${this.currentShareUrl}`;
                 return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
             },
 
@@ -527,6 +537,12 @@
         },
 
         methods: {
+            hasReportContent(r) {
+                if (!r) return false;
+                return Object.values(r.quantities || {}).some(v => Number(v) > 0) ||
+                    Object.values(r.manpower || {}).some(v => Number(v) > 0) ||
+                    Boolean(String(r.remarks || '').trim());
+            },
             applyTheme() {
                 if (typeof document === 'undefined' || !document.documentElement) return;
                 const mode = this.isDark ? 'dark' : 'light';
@@ -701,8 +717,8 @@
             selectContractor(cid) {
                 if (!(this.contractors || []).some(c => c.id === cid)) return;
                 if (this.dirty) return this.showToast('Contractor badalne se pehle current entry save karein.', 'warning');
-                requestContractor = cid;
                 if (this.busy) return;
+                requestContractor = cid;
                 if (this.dirty && !confirm('Unsaved changes chhodkar contractor badlein?')) return;
                 if (cid !== this.selectedContractorId) { this.selectedLocationId = ''; this.locations = []; this.dirty = false; }
                 this.selectedContractorId = cid;
@@ -1149,15 +1165,29 @@
                 this.dirty = true;
             },
 
+            changeDate(value) {
+                const field = value && value.target;
+                const next = normDate(field ? field.value : value);
+                const parsed = new Date(next + 'T00:00:00Z');
+                const valid = /^\d{4}-\d{2}-\d{2}$/.test(next) && !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === next;
+                if (!valid || (next !== this.selectedDate && (this.busy || this.dirty))) {
+                    if (field) field.value = this.selectedDate;
+                    if (valid) this.showToast(this.busy ? 'Save/load poora hone dein, phir date badlein.' : 'Date badalne se pehle current entry save karein.', 'warning');
+                    return false;
+                }
+                this.selectedDate = next;
+                return true;
+            },
+
             navigateDay(step) {
-                if (!this.selectedDate) this.selectedDate = getTodayStr();
-                const d = new Date(this.selectedDate + 'T00:00:00Z');
+                const d = new Date((this.selectedDate || getTodayStr()) + 'T00:00:00Z');
+                if (isNaN(d.getTime())) return;
                 d.setUTCDate(d.getUTCDate() + step);
-                this.selectedDate = d.toISOString().slice(0, 10);
+                this.changeDate(d.toISOString().slice(0, 10));
             },
 
             setToday() {
-                this.selectedDate = getTodayStr();
+                this.changeDate(getTodayStr());
             },
 
             /**
@@ -1401,14 +1431,14 @@
                 }
             },
 
-            getContractorShareUrl(cid, dt) {
+            getContractorShareUrl(cid) {
                 const origin = (typeof window !== 'undefined' && window.location && window.location.origin) ? window.location.origin : '';
-                return `${origin}/daily-progress.html?contractor=${encodeURIComponent(cid)}&date=${encodeURIComponent(dt || this.selectedDate || '')}${cid === this.selectedContractorId && this.selectedLocationId ? "&location=" + encodeURIComponent(this.selectedLocationId) : ""}`;
+                return `${origin}/daily-progress.html?contractor=${encodeURIComponent(cid)}${cid === this.selectedContractorId && this.selectedLocationId ? "&location=" + encodeURIComponent(this.selectedLocationId) : ""}`;
             },
 
-            getContractorWhatsappUrl(c, dt) {
-                const url = this.getContractorShareUrl(c.id, dt);
-                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nDate: ${dt || this.selectedDate || ''}\nLink: ${url}`;
+            getContractorWhatsappUrl(c) {
+                const url = this.getContractorShareUrl(c.id);
+                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today's work date (IST)\nLink: ${url}`;
                 return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
             },
 
@@ -1434,7 +1464,6 @@
             openShareModal() {
                 this.shareSelectedContractor = this.activeContractor;
                 this.shareContractorSearch = '';
-                this.shareLinkDate = this.selectedDate || getTodayStr();
                 this.showShareModal = true;
                 if (typeof this.$nextTick === 'function') {
                     this.$nextTick(() => {
@@ -1451,7 +1480,12 @@
             },
 
             openReport(date, locationId) {
-                if (date) this.selectedDate = date;
+                const nextLocation = locationId === undefined || locationId === null ? this.selectedLocationId : locationId;
+                if (this.busy || (this.dirty && (date !== this.selectedDate || nextLocation !== this.selectedLocationId))) {
+                    this.showToast('History kholne se pehle current entry save karein.', 'warning');
+                    return;
+                }
+                if (date && !this.changeDate(date)) return;
                 if (locationId !== undefined && locationId !== null) {
                     this.selectedLocationId = locationId;
                     this.syncFiltersFromLocation(locationId);

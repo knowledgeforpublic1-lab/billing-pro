@@ -2935,9 +2935,7 @@
                                 </div>
                                 <div>
                                     <label style="font-size: 0.65rem; color: var(--text-muted); font-weight: 800; display: block; margin-bottom: 2px;">WORK DATE:</label>
-                                    <input type="date"
-                                           v-model="dailyProgressShareDate"
-                                           style="background: var(--bg-input, #fff); border: 1px solid var(--border-subtle, #cbd5e1); border-radius: 4px; font-size: 0.75rem; font-weight: 700; padding: 2px 6px; outline: none;">
+                                    <span style="font-size:0.75rem; color:var(--text-muted);">Link opens today's work date (IST).</span>
                                 </div>
                             </div>
 
@@ -2983,11 +2981,11 @@
                                 <div style="display: flex; gap: 5px;" @click.stop>
                                     <button type="button"
                                             class="btn btn-secondary"
-                                            @click="copyDailyProgressShareUrl(getDailyProgressContractorShareUrl(c.id, dailyProgressShareDate))"
+                                            @click="copyDailyProgressShareUrl(getDailyProgressContractorShareUrl(c.id))"
                                             style="font-size: 0.68rem; padding: 2px 7px; font-weight: 700;">
                                         📋 Copy
                                     </button>
-                                    <a :href="getDailyProgressContractorWhatsappUrl(c, dailyProgressShareDate)"
+                                    <a :href="getDailyProgressContractorWhatsappUrl(c)"
                                        target="_blank"
                                        style="background: rgba(34,197,94,0.15); color: #16a34a; border: 1px solid rgba(34,197,94,0.3); border-radius: 3px; padding: 2px 6px; font-size: 0.7rem; font-weight: 700; text-decoration: none;">
                                         📲
@@ -5165,10 +5163,10 @@
     <script defer src="js/sap-work-orders.js?v=20261116"></script>
     <script defer src="js/data/default-daily-progress.js?v=20261116"></script>
     <script defer src="js/share-link.js?v=20261121_locations_share_v3"></script>
-    <script defer src="js/daily-progress.js?v=20261124_parallel_load"></script>
+    <script defer src="js/daily-progress.js?v=20261206_date_fix"></script>
     <script defer src="js/daily-progress-access.js?v=20261121_auto_lock_v1"></script>
     <!-- Core Application (creates and mounts Vue app) -->
-    <script defer src="js/core/app.js?v=20261124_timer_render"></script>
+    <script defer src="js/core/app.js?v=20261206_date_fix"></script>
 </body>
 
 </html>

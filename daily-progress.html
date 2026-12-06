@@ -205,10 +205,10 @@
 
                             <div class="date-stepper-compact">
                                 <span class="sheet-date-label">Date</span>
-                                <button type="button" @click="navigateDay(-1)" title="Previous Day">◀</button>
-                                <input type="date" v-model="selectedDate" title="Choose date">
-                                <button type="button" @click="navigateDay(1)" title="Next Day">▶</button>
-                                <button type="button" class="btn-today-compact" @click="setToday"
+                                <button type="button" :disabled="busy" @click="navigateDay(-1)" title="Previous Day">◀</button>
+                                <input type="date" :value="selectedDate" @change="changeDate($event)" :disabled="busy" title="Choose date">
+                                <button type="button" :disabled="busy" @click="navigateDay(1)" title="Next Day">▶</button>
+                                <button type="button" :disabled="busy" class="btn-today-compact" @click="setToday"
                                     title="Jump to Today">Today</button>
                             </div>
                         </div>
@@ -1168,11 +1168,7 @@
                             </div>
                         </div>
                         <div>
-                            <label
-                                style="font-size:10px; color:#94a3b8; font-weight:700; display:block; margin-bottom:2px;">WORK
-                                DATE:</label>
-                            <input type="date" v-model="shareLinkDate"
-                                style="background:#1e293b; border:1px solid rgba(255,255,255,0.15); border-radius:6px; color:#f8fafc; font-size:11px; font-weight:700; padding:4px 8px; outline:none;">
+                            <span style="font-size:11px; color:var(--text-muted, #94a3b8);">Link kholne par aaj ki date (IST) aayegi. Purani entry page ke date picker se chunein.</span>
                         </div>
                     </div>
 
@@ -1211,12 +1207,12 @@
                             </div>
                         </div>
                         <div style="display:flex; gap:6px;" @click.stop>
-                            <button type="button" @click="copyShareUrl(getContractorShareUrl(c.id, shareLinkDate))"
+                            <button type="button" @click="copyShareUrl(getContractorShareUrl(c.id))"
                                 title="Copy link for this contractor"
                                 style="background:rgba(56,189,248,0.2); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); border-radius:4px; padding:3px 8px; font-size:11px; font-weight:700; cursor:pointer;">
                                 📋 Copy
                             </button>
-                            <a :href="getContractorWhatsappUrl(c, shareLinkDate)" target="_blank"
+                            <a :href="getContractorWhatsappUrl(c)" target="_blank"
                                 title="Send link on WhatsApp"
                                 style="background:rgba(34,197,94,0.2); color:#4ade80; border:1px solid rgba(34,197,94,0.3); border-radius:4px; padding:3px 8px; font-size:11px; font-weight:700; text-decoration:none;">
                                 📲
@@ -1277,7 +1273,7 @@
     <script src="js/daily-worker-auth.js?v=20261125_perm"></script>
     <script src="js/data/default-feeders.js?v=20261124_v1"></script>
     <script src="js/share-link.js?v=20261124_v1"></script>
-    <script src="js/daily-progress-standalone.js?v=20261126_fast_save"></script>
+    <script src="js/daily-progress-standalone.js?v=20261206_date_fix"></script>
     <script>
         window.addEventListener('error', function (e) {
             var el = document.getElementById('app');

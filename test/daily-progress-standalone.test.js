@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function sharePage(fetcher) {
+function sharePage(fetcher, extra = {}) {
     let app;
     const storage = new Map();
     const options = {};
@@ -19,11 +19,110 @@ function sharePage(fetcher) {
             app = Object.assign(config.data(), config.methods);
             for (const [key, fn] of Object.entries(config.computed)) Object.defineProperty(app, key, { get: () => fn.call(app) });
             return { mount() {} };
-        } }
+        } },
+        ...extra
     };
     vm.runInNewContext(fs.readFileSync('js/daily-progress-standalone.js', 'utf8'), context);
     return { app, storage, options };
 }
+
+test('reused links open the current IST day, including across UTC midnight and month boundaries', () => {
+    for (const [instant, expected] of [
+        ['2026-11-30T20:00:00Z', '2026-12-01'],
+        ['2026-12-05T20:00:00Z', '2026-12-06'],
+        ['2026-12-31T20:00:00Z', '2027-01-01']
+    ]) {
+        class Clock extends Date { constructor(...args) { super(...(args.length ? args : [instant])); } }
+        const { app } = sharePage(() => {}, { Date: Clock });
+        assert.equal(app.selectedDate, expected);
+        assert.equal(app.changeDate('2026-11-17'), true, 'Historical days can still be selected explicitly');
+        assert.equal(app.selectedDate, '2026-11-17');
+        app.setToday();
+        assert.equal(app.selectedDate, expected);
+        for (const url of [app.currentShareUrl, app.getContractorShareUrl(app.selectedContractorId, '2026-11-17')]) {
+            assert.equal(new URL(url, 'https://billing.test').searchParams.has('date'), false, 'New reusable links never pin an old day');
+        }
+    }
+});
+
+test('saved legacy reports without lock metadata do not crash the date picker', () => {
+    const { app, options } = sharePage(() => {});
+    app.selectedLocationId = 'site-a';
+    app.reports = [{ contractorId: app.selectedContractorId, locationId: 'site-a', date: '2026-11-17', state: 'final', quantities: { 15: 2 } }];
+    assert.equal(typeof app.hasReportContent, 'function');
+    app.changeDate('2026-11-17'); options.watch.selectedDate.call(app);
+    assert.equal(app.isCurrentDateLocked, true);
+    assert.equal(app.canEditCurrentDate, false);
+    app.changeDate('2026-12-06'); options.watch.selectedDate.call(app);
+    assert.equal(app.isCurrentDateLocked, false);
+    assert.equal(app.canEditCurrentDate, true);
+    assert.equal(app.version, 0);
+    assert.equal(Object.keys(app.quantities).length, 0);
+    app.reports.push({ contractorId: app.selectedContractorId, locationId: 'site-a', date: app.selectedDate, state: 'final', remarks: 'Completed' });
+    assert.equal(app.isCurrentDateLocked, true, 'Remarks-only saved reports also lock without throwing');
+});
+
+test('picker, arrows, Today and history preserve unsaved drafts and block navigation during saves', () => {
+    const { app } = sharePage(() => {});
+    app.selectedDate = '2026-11-17'; app.selectedLocationId = 'site-a';
+    app.quantities = { 15: 7 }; app.remarks = 'Unsaved'; app.dirty = true;
+    const field = { value: '2026-12-06' };
+    assert.equal(app.changeDate({ target: field }), false);
+    assert.equal(field.value, '2026-11-17', 'Rejected picker change restores the visible input');
+    app.navigateDay(1); app.setToday(); app.openReport('2026-12-06', 'site-b');
+    assert.equal(app.selectedDate, '2026-11-17');
+    assert.equal(app.selectedLocationId, 'site-a');
+    assert.equal(app.quantities[15], 7); assert.equal(app.remarks, 'Unsaved'); assert.equal(app.dirty, true);
+    app.dirty = false; app.busy = true;
+    assert.equal(app.changeDate('2026-12-06'), false);
+    app.openReport('2026-12-06', 'site-b');
+    assert.equal(app.selectedLocationId, 'site-a');
+    app.busy = false;
+    for (const invalid of ['', '2026-02-30', 'not-a-date']) assert.equal(app.changeDate(invalid), false);
+    app.navigateDay(1); assert.equal(app.selectedDate, '2026-11-18');
+    app.openReport('2026-12-06', 'site-b');
+    assert.equal(app.selectedDate, '2026-12-06'); assert.equal(app.selectedLocationId, 'site-b');
+    const html = fs.readFileSync('daily-progress.html', 'utf8');
+    assert.ok(html.includes('@change="changeDate($event)"'));
+    assert.ok(!html.includes('v-model="selectedDate"'), 'Date picker cannot bypass the draft guard');
+});
+
+test('stalled report headers and bodies time out, release refresh state and allow another read', async () => {
+    for (const phase of ['headers', 'body']) {
+        const timers = new Map(); let id = 0, signal, fail = true;
+        const { app } = sharePage(async (url, opts) => {
+            signal = opts.signal;
+            if (fail && phase === 'headers') return new Promise(() => {});
+            return { ok: true, json: () => fail ? new Promise(() => {}) : Promise.resolve({ success: true, data: { reports: [], reportStates: [], issues: [] } }) };
+        }, { AbortController, setTimeout(fn, ms) { const key = ++id; if (ms === 20000) timers.set(key, fn); return key; }, clearTimeout(key) { timers.delete(key); } });
+        const pending = app.fetchLatestReportsSilently();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(timers.size, 1);
+        [...timers.values()][0](); await pending;
+        assert.equal(signal.aborted, true);
+        assert.equal(app._fetchingLatestReport, false);
+        assert.equal(timers.size, 0);
+        fail = false; await app.fetchLatestReportsSilently();
+        assert.equal(app._fetchingLatestReport, false);
+    }
+});
+
+test('a timed-out save keeps the selected date and draft for retry', async () => {
+    const timers = new Map(); let id = 0;
+    const { app, storage } = sharePage(() => new Promise(() => {}), {
+        AbortController, setTimeout(fn, ms) { const key = ++id; if (ms === 20000) timers.set(key, fn); return key; }, clearTimeout(key) { timers.delete(key); }
+    });
+    app.locations = [{ id: 'site-a', name: 'Site A' }]; app.selectedLocationId = 'site-a';
+    app.quantities = { 15: 7 }; app.dirty = true;
+    const date = app.selectedDate;
+    const saving = app.saveProgress();
+    assert.equal(app.changeDate('2026-11-17'), false);
+    await new Promise(resolve => setImmediate(resolve));
+    [...timers.values()][0](); await saving;
+    assert.equal(app.busy, false); assert.equal(app.dirty, true); assert.equal(app.saveStatus, 'offline');
+    assert.equal(app.selectedDate, date); assert.equal(app.quantities[15], 7);
+    assert.ok([...storage.values()].some(value => JSON.parse(value).reports.some(r => r.pending && r.date === date && r.quantities[15] === 7)));
+});
 
 test('startup overlaps catalog/history and stock/locations without changing the selected contractor', async () => {
     let releaseCatalog, releaseStock, releaseLocations;
@@ -390,7 +489,8 @@ test('Daily Progress Standalone Page & Net Issue Verification', async (t) => {
 
     // 4. Contractor selection and date initialization from URL
     assert.equal(mountedApp.selectedContractorId, 'mangesh-sonwane', 'Contractor auto-selected from URL');
-    assert.equal(mountedApp.selectedDate, '2026-11-16', 'Date set from URL');
+    assert.equal(mountedApp.selectedDate, new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()), 'Old links open today in IST');
+    mountedApp.changeDate('2026-11-16');
     assert.equal(mountedApp.activeContractor.name, 'MANGESH SONWANE');
 
     // 5. Net Issue calculation (USER REQUIREMENT: "net balance na dikha kar net issue dikhao")
@@ -586,6 +686,7 @@ test('Logged-out share link loads contractor name and net issue from the public 
     assert.equal(mountedApp.selectedContractorId, 'saurabh_dehariya');
     assert.equal(mountedApp.activeContractor.name, 'Saurabh Dehariya', 'Contractor name loads without login');
     assert.equal(mountedApp.items.length, 1, 'Materials load without login');
+    mountedApp.changeDate('2026-11-16');
     const stock = mountedApp.getItemStock(mountedApp.items[0]);
     assert.equal(stock.totalIssued, 90, 'Net Issue loads without login and respects work date');
 });
@@ -658,6 +759,7 @@ test('Contractor work order chooses the correct stock block and exact ids isolat
         { contractorId: 'anjali_electrical', date: '2026-11-16', quantities: { 1: 5 }, version: 1 }
     ];
     mountedApp.selectedContractorId = 'anjali_electrical';
+    mountedApp.changeDate('2026-11-16');
     mountedApp.loadReportForActiveDate();
     assert.equal(mountedApp.quantities['1'], 5, 'Similar contractor name does not load another contractor report');
 
