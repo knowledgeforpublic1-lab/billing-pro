@@ -191,7 +191,7 @@
             this.isAdminElevated = false; this.isAdminUnlocked = false; this.adminExpiresAt = 0;
             if (id === this._activeMappingContractorId) {
                 this.mappingCloudStatus = 'verification-required';
-                this.mappingCloudError = 'Mapping local saved hai. Cloud save ke liye Admin verify karein.';
+                this.mappingCloudError = 'Mapping saved locally. Verify admin access to save it to the cloud.';
             }
             const current = this.contractorMappingState?.profiles?.[id];
             if (current) this.cacheContractorMapping(id, current);
@@ -215,8 +215,8 @@
             const id = contractorId || this._activeMappingContractorId;
             if (!id) {
                 this.mappingCloudStatus = 'pending';
-                this.mappingCloudError = 'Named contractor select karein.';
-                if (!silent) this.showToast('Mapping save karne ke liye named contractor select karein', '⚠️');
+                this.mappingCloudError = 'Select a named contractor.';
+                if (!silent) this.showToast('Select a named contractor before saving the mapping.', '⚠️');
                 return false;
             }
             if (id === this._activeMappingContractorId) this.captureContractorMapping();
@@ -224,7 +224,7 @@
             if (!profile) return false;
             if (!profile.dirty) {
                 if (id === this._activeMappingContractorId) { this.mappingCloudStatus = 'synced'; this.mappingCloudError = ''; }
-                if (!silent) this.showToast(window.BillingSharedMappingDefaults ? 'Shared mapping pehle se saved hai' : 'Is contractor ki mapping pehle se saved hai', '✅');
+                if (!silent) this.showToast(window.BillingSharedMappingDefaults ? 'Shared mapping is already saved.' : 'This contractor\'s mapping is already saved.', '✅');
                 return true;
             }
             if (typeof this.authNow === 'function' && typeof this.openAdminModal === 'function' && this.isPortalUnlocked &&
@@ -262,7 +262,7 @@
                     if (response.status === 403 && /admin verification (?:expired|required)/i.test(result?.error || '')) {
                         return this.deferContractorMappingForAdmin(id, silent);
                     }
-                    const reason = response.status === 401 ? 'Login session expire hai. Dobara login karein.' : (result && result.error || 'Server ne save confirm nahi kiya.');
+                    const reason = response.status === 401 ? 'Your session has expired. Sign in again.' : (result && result.error || 'The server did not confirm the save.');
                     throw new Error('HTTP ' + response.status + ': ' + reason);
                 }
                 const current = this.contractorMappingState.profiles[id];
@@ -276,7 +276,7 @@
                 if (!silent) this.showToast(window.BillingSharedMappingDefaults ? 'SAP mapping save ho gayi — sab naye bills ka default' : 'Is contractor ki SAP mapping save ho gayi', '✅');
                 return true;
             } catch (e) {
-                const reason = e.name === 'TimeoutError' || e.name === 'AbortError' ? 'Server timeout — dobara save karein.' : String(e.message || 'Network unavailable').slice(0, 180);
+                const reason = e.name === 'TimeoutError' || e.name === 'AbortError' ? 'Server timeout. Retry the save.' : String(e.message || 'Network unavailable').slice(0, 180);
                 if (id === this._activeMappingContractorId) { this.mappingCloudStatus = 'error'; this.mappingCloudError = reason; }
                 if (!silent) this.showToast('Mapping local saved; cloud pending: ' + reason, '⚠️');
                 return false;

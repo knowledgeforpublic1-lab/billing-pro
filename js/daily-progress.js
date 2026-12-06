@@ -367,7 +367,7 @@ window.DailyProgressModule = {
 
         const prevCid = this.dailyProgressContractorId;
         if (matched && matched.id !== prevCid && (this.dailyProgressDirty || this._dpPendingSave)) {
-            this.showToast('Daily Progress ki pending entry pehle save karein.', 'Alert');
+            this.showToast('Save the pending Daily Progress entry first.', 'Alert');
             return;
         }
         if (matched) {
@@ -420,7 +420,7 @@ window.DailyProgressModule = {
         if (!this.dailyProgressData) return false;
         if (typeof BillingStorage !== 'undefined' && typeof BillingStorage.setItem === 'function') {
             const result = await BillingStorage.setItem('billing_daily_progress', this.dailyProgressData);
-            if (result && result.saved === false) throw new Error('Device storage failed. Changes abhi save nahi hue.');
+            if (result && result.saved === false) throw new Error('Device storage failed. Changes have not been saved.');
         } else if (typeof localStorage !== 'undefined') {
             localStorage.setItem('billing_daily_progress', JSON.stringify(this.dailyProgressData));
         } else {
@@ -459,7 +459,7 @@ window.DailyProgressModule = {
                         }
                         this.loadDailyProgressReportForDate(this.dailyProgressDate);
                         if (!silent && typeof this.showToast === 'function') {
-                            this.showToast('Daily Progress data cloud se sync ho gaya! ✅', 'success');
+                            this.showToast('Daily Progress data synced with the cloud. ✅', 'success');
                         }
                         return true;
                     }
@@ -505,7 +505,7 @@ window.DailyProgressModule = {
     onDailyProgressContractorChange(cid) {
         if (this._dpPendingSave) { this.explainPendingDailyProgressSave(); return; }
         const hasConfirm = typeof confirm === 'function' ? confirm : (typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm : null);
-        if (this.dailyProgressDirty && hasConfirm && !hasConfirm('Aapke paas unsaved badlav hain. Badlav chhod kar doosra contractor select karein?')) {
+        if (this.dailyProgressDirty && hasConfirm && !hasConfirm('Discard unsaved changes and select another contractor?')) {
             return;
         }
         this.dailyProgressContractorId = cid;
@@ -524,7 +524,7 @@ window.DailyProgressModule = {
     onDailyProgressDateChange(newDate) {
         if (this._dpPendingSave) { this.explainPendingDailyProgressSave(); return; }
         if (!newDate) return;
-        if (this.dailyProgressDirty && !confirm('Aapke paas unsaved badlav hain. Badlav chhod kar doosri date select karein?')) {
+        if (this.dailyProgressDirty && !confirm('Discard unsaved changes and select another date?')) {
             return;
         }
         if (!this.dailyProgressLocationId) {
@@ -727,7 +727,7 @@ window.DailyProgressModule = {
             const dt = this.normalizeDailyProgressDate(this.dailyProgressDate);
             const reportPayload = this.syncCurrentDailyProgressDraft();
             if (!reportPayload) {
-                this.showToast('Pehle Feeder / Location select karein.', 'Alert');
+                this.showToast('Select a feeder or location first.', 'Alert');
                 return;
             }
             await this.saveDailyProgressData();
@@ -1006,7 +1006,8 @@ window.DailyProgressModule = {
             for (const id of item.quantityIds || [item.id]) {
                 if (!group.quantityIds.includes(String(id))) group.quantityIds.push(String(id));
                 group.quantityFactors[String(id)] = (item.quantityFactors?.[id] ?? 1) * (factor ?? 1);
-                if (factor === null || item.quantityFactors?.[id] === null) group.quantityFactors[String(id)] = null;
+                // Stock is the authoritative display/entry unit. Preserve the saved
+                // number when an old label has no defined scale (for example SET/NO).
                 group.quantityUnits[String(id)] = item.quantityUnits?.[id] || item.unit;
             }
         }
@@ -1017,7 +1018,6 @@ window.DailyProgressModule = {
         const value = (item.quantityIds || [item.id]).reduce((sum, id) => {
             const qty = Number(quantities?.[id]) || 0;
             const factor = item.quantityFactors?.[id];
-            if (qty && factor === null) throw new Error('SAP ' + item.code + ': ' + item.quantityUnits[id] + ' se ' + item.unit + ' conversion verify karein; saved quantity change nahi hui.');
             return sum + qty * (factor ?? 1);
         }, 0);
         return Math.round(value * 1e9) / 1e9;
@@ -1063,20 +1063,20 @@ window.DailyProgressModule = {
 
     async downloadDailyProgressExcel() {
         if (this.dailyProgressDirty) {
-            this.showToast('Pehle daily progress save karein, phir Excel download karein.', 'Alert');
+            this.showToast('Save Daily Progress before downloading Excel.', 'Alert');
             return;
         }
 
         const from = this.dailyProgressExportFrom;
         const to = this.dailyProgressExportTo;
         if (!from || !to || from > to) {
-            this.showToast('Kripya valid From aur To date chunein.', 'Alert');
+            this.showToast('Select a valid From and To date.', 'Alert');
             return;
         }
 
         this.dailyProgressBusy = true;
         if (typeof this.startTaskProgress === 'function') this.startTaskProgress('Generating Excel Report', 'Loading template...', 15);
-        this.showToast('Excel report generate ho raha hai...', '⏳');
+        this.showToast('Generating the Excel report...', '⏳');
 
         try {
             const cid = this.dailyProgressContractorId;
@@ -1098,7 +1098,7 @@ window.DailyProgressModule = {
             }
 
             if (!days.length || days.length > 366) {
-                throw new Error('1 se 366 dino ka date range chunein.');
+                throw new Error('Select a date range of 1 to 366 days.');
             }
             const locKey = typeof this.dailyProgressLocationKey === 'function' ? this.dailyProgressLocationKey(this.dailyProgressLocationId) : String(this.dailyProgressLocationId || '');
             const reportsByDate = new Map();
@@ -1134,7 +1134,7 @@ window.DailyProgressModule = {
                     if (this.dailyProgressExportRequireFresh) throw e;
                     console.warn('[DailyProgress] Export API fetch fallback to local:', e);
                 }
-                if (this.dailyProgressExportRequireFresh && !freshExportLoaded) throw new Error('Latest saved entries load nahi hui. Retry karein.');
+                if (this.dailyProgressExportRequireFresh && !freshExportLoaded) throw new Error('Unable to load the latest saved entries. Please try again.');
             }
             for (const date of days) {
                 if (!freshExportLoaded && !reportsByDate.has(date)) {
@@ -1159,7 +1159,7 @@ window.DailyProgressModule = {
                 }
             }
             if (!hasAnyRangeData) {
-                this.showToast(`No Data Found: ${this._formatDailyProgressRemarkDate(from)} se ${this._formatDailyProgressRemarkDate(to)} ke beech koi progress data nahi mila.`, 'Alert');
+                this.showToast(`No progress data found between ${this._formatDailyProgressRemarkDate(from)} and ${this._formatDailyProgressRemarkDate(to)}.`, 'Alert');
                 return;
             }
 
@@ -1178,10 +1178,10 @@ window.DailyProgressModule = {
                 if (this.dailyProgressExportRequireFresh) throw e;
                 console.warn('[DailyProgress] Fetch template error:', e);
             }
-            if (this.dailyProgressExportRequireFresh && !templateBuffer) throw new Error('Excel template load nahi hua. Retry karein.');
+            if (this.dailyProgressExportRequireFresh && !templateBuffer) throw new Error('Unable to load the Excel template. Please try again.');
 
             if (!window.ExcelJS) {
-                throw new Error('ExcelJS library load nahi hai. Page refresh karein.');
+                throw new Error('The Excel library did not load. Refresh the page.');
             }
 
             const workbook = new window.ExcelJS.Workbook();
@@ -1792,7 +1792,7 @@ window.DailyProgressModule = {
         const unit = String(form.unit || '').trim() || 'No';
         const code = String(form.code || '').trim();
         if (!name) {
-            this.showToast('Material description zaroori hai.', 'Alert');
+            this.showToast('Enter a material description.', 'Alert');
             return;
         }
         const currentItems = this.dailyProgressSeedItems || [];
@@ -1804,7 +1804,7 @@ window.DailyProgressModule = {
             BillingStorage.setItem('billing_daily_progress', this.dailyProgressData).catch(() => { });
         }
         this.dailyProgressModal = '';
-        this.showToast(`Material "${name}" sheet me add ho gaya!`, 'Check');
+        this.showToast(`Material "${name}" was added to the sheet.`, 'Check');
     },
 
     async toggleDailyProgressExportEditMode() {
@@ -1926,7 +1926,7 @@ window.DailyProgressModule = {
                         await this.dailyProgressRequest('reopen', { contractorId: cid, date: dt, locationId });
                         status = await this.dailyProgressRequest('claim', { contractorId: cid, date: dt, locationId });
                     }
-                    if (!status || !status.editable) throw new Error(dt + ': Koi aur is entry ko edit kar raha hai. Changes pending hain.');
+                    if (!status || !status.editable) throw new Error(dt + ': Another editor is working on this entry. Your changes are pending.');
                     const requestId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
                         ? crypto.randomUUID()
                         : ('exp_' + Date.now() + '_' + Math.random().toString(36).slice(2));
@@ -1941,7 +1941,7 @@ window.DailyProgressModule = {
                         requestId,
                         final: true
                     });
-                    if (!res || res.success === false) throw new Error(dt + ': Server ne save confirm nahi kiya.');
+                    if (!res || res.success === false) throw new Error(dt + ': The server did not confirm the save.');
                     if (res) {
                         const reports = [...((this.dailyProgressData && this.dailyProgressData.reports) || [])];
                         const idx = reports.indexOf(rep);
@@ -1973,7 +1973,7 @@ window.DailyProgressModule = {
                 this.showToast(`${saved} dates ke changes save ho gaye!`, 'Check');
                 return true;
             } catch (error) {
-                this.dailyProgressExportSaveError = `${saved} / ${dates.length} dates saved. ${error.message || 'Save failed.'} Baaki changes pending hain; Save dobara karein.`;
+                this.dailyProgressExportSaveError = `${saved} / ${dates.length} dates saved. ${error.message || 'Save failed.'} Other changes are pending. Retry Save.`;
                 this.showToast(this.dailyProgressExportSaveError, 'Alert');
                 return false;
             } finally {
@@ -2069,7 +2069,7 @@ window.DailyProgressModule = {
             const select = () => { const field = this.$refs?.dpShareUrlInput; if (field) { field.focus(); field.select(); } };
             if (typeof this.$nextTick === 'function') this.$nextTick(select); else select();
         }
-        if (typeof this.showToast === 'function') this.showToast(copied ? 'Share link copied.' : 'Link field se copy karein (Ctrl+C).', copied ? 'success' : 'Alert');
+        if (typeof this.showToast === 'function') this.showToast(copied ? 'Share link copied.' : 'Copy the link from the field using Ctrl+C.', copied ? 'success' : 'Alert');
         return copied;
     },
 
@@ -2080,7 +2080,7 @@ window.DailyProgressModule = {
 
     getDailyProgressContractorWhatsappUrl(c) {
         const url = this.getDailyProgressContractorShareUrl(c.id);
-        const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today's work date (IST)\nLink: ${url}`;
+        const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today\'s work date (IST)\nLink: ${url}`;
         return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
     },
 
@@ -2099,7 +2099,7 @@ window.DailyProgressModule = {
 
     copyDailyProgressExcelShareLink() {
         const cid = this.dailyProgressContractorId || this.selectedContractorId || '';
-        if (!cid) return this.showToast('Pehle contractor select karein.', 'Alert');
+        if (!cid) return this.showToast('Select a contractor first.', 'Alert');
         const params = new URLSearchParams({ contractor: cid, tab: 'download', from: this.dailyProgressExportFrom || '', to: this.dailyProgressExportTo || '', location: this.dailyProgressLocationKey(this.dailyProgressLocationId) });
         return this.copyDailyProgressShareUrl(window.location.origin + '/daily-progress.html?' + params.toString());
     },

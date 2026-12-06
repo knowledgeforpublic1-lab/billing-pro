@@ -8,8 +8,19 @@ if (dns && typeof dns.setDefaultResultOrder === 'function') {
  * Bot: @rdss_t10_gad_bot
  */
 
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9210192291:AAFMKGnaN3VWIVimGt6UOfRvh51ANML3XG4';
-const DEFAULT_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '881238938';
+const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+const DEFAULT_CHAT_ID = (process.env.TELEGRAM_CHAT_ID || '').trim();
+
+function authorizedChat(chatId) {
+    return String(process.env.TELEGRAM_ALLOWED_CHAT_IDS || DEFAULT_CHAT_ID).split(',').map(id => id.trim()).filter(Boolean).includes(String(chatId));
+}
+
+function verifyWebhook(secret) {
+    const expected = process.env.TELEGRAM_WEBHOOK_SECRET || '';
+    if (!expected) return false;
+    const actualBytes = Buffer.from(String(secret || '')), expectedBytes = Buffer.from(expected);
+    return actualBytes.length === expectedBytes.length && require('node:crypto').timingSafeEqual(actualBytes, expectedBytes);
+}
 
 function getTelegramApiUrl(method) {
     return `https://api.telegram.org/bot${BOT_TOKEN}/${method}`;
@@ -92,7 +103,7 @@ async function sendDailyProgressAlert({ contractorName, feeder, date, report, sa
             }
         }
 
-        let materialSection = '<i>Koi material enter nahi kiya gaya</i>';
+        let materialSection = '<i>No materials entered.</i>';
         if (enteredItems.length > 0) {
             materialSection = enteredItems
                 .slice(0, 15)
@@ -133,9 +144,9 @@ ${remarks ? `📝 <b>Field Remarks:</b>\n<i>${escapeHtml(remarks)}</i>\n` : ''}
 
 const MAIN_KEYBOARD = {
     keyboard: [
-        [{ text: '📊 Dashboard' }, { text: '📅 Aaj Ka Report' }],
-        [{ text: '⏳ Pending List' }, { text: '📈 Is Hafte Ka' }],
-        [{ text: '🗓️ Is Mahine Ka' }, { text: '👷 Contractor Wise' }],
+        [{ text: '📊 Dashboard' }, { text: '📅 Report for Today' }],
+        [{ text: '⏳ Pending List' }, { text: '📈 This Week' }],
+        [{ text: '🗓️ This Month' }, { text: '👷 Contractor Wise' }],
         [{ text: '🔗 Web Portal Link' }]
     ],
     resize_keyboard: true,
@@ -169,6 +180,7 @@ async function handleWebhookUpdate(update, context = {}) {
     const sender = msg.from?.first_name || 'Engineer';
 
     if (!rawText || !chatId) return { ok: true };
+    if (!authorizedChat(chatId)) return { ok: false };
 
     const text = rawText.toLowerCase();
     const parts = rawText.trim().split(/\s+/);
@@ -177,20 +189,20 @@ async function handleWebhookUpdate(update, context = {}) {
 
     if (cmd === '/start' || cmd === '/help') {
         const welcome = `
-👋 <b>Namaste ${escapeHtml(sender)}!</b>
+👋 <b>Hello ${escapeHtml(sender)}!</b>
 
-Main <b>RDSS T-10 Gadchiroli Site Diary & Executive Dashboard Bot</b> hoon.
-Aap yahan se poore project ki daily, weekly, monthly aur contractor-wise progress report ek click me dekh sakte hain.
+This is the <b>RDSS T-10 Gadchiroli Site Diary & Executive Dashboard Bot</b>.
+View daily, weekly, monthly and contractor progress reports for the project here.
 
-📋 <b>Aap niche diye gaye buttons ko tap kar sakte hain:</b>
+📋 <b>Select a button below:</b>
 • 📊 <b>Dashboard</b> — Overall executive project summary
-• 📅 <b>Aaj Ka Report</b> — Aaj ki site progress & total labour
-• ⏳ <b>Pending List</b> — Aaj kin contractors ki entry baaki hai
-• 📈 <b>Is Hafte Ka</b> — Pichle 7 dino ka contractor-wise kaam
-• 🗓️ <b>Is Mahine Ka</b> — Pure mahine ka progress aur material consumption
-• 👷 <b>Contractor Wise</b> — Har contractor ka alag-alag performance
+• 📅 <b>Report for Today</b> — Current site progress and total workers
+• ⏳ <b>Pending List</b> — Contractors with pending entries today.
+• 📈 <b>This Week</b> — Contractor progress over the last seven days
+• 🗓️ <b>This Month</b> — Monthly progress and material consumption
+• 👷 <b>Contractor Wise</b> — Individual contractor performance
 
-🔔 <i>Site par koi bhi contractor entry save karega to turant yahan alert aayega.</i>
+🔔 <i>An alert will appear here when a contractor saves an entry.</i>
 `.trim();
         return makeWebhookReply(chatId, welcome);
     }
@@ -253,7 +265,7 @@ https://billing-pro-dusky.vercel.app/daily-progress.html?contractor=all
     }
 
     // Default reply with menu buttons
-    return makeWebhookReply(chatId, `Command samajh nahi aaya. Kripya niche diye gaye buttons me se select karein ya <code>/dashboard</code> type karein.`);
+    return makeWebhookReply(chatId, `Unknown command. Select a button below or enter <code>/dashboard</code>.`);
 }
 
 function getTodayKolkata() {
@@ -266,17 +278,7 @@ function getTodayKolkata() {
 
 async function buildDailySummary(dateStr, context = {}) {
     try {
-        const db = context.db;
-        let reports = [];
-        let contractors = [];
-
-        if (db && typeof db.readDailyProgressData === 'function') {
-            const data = await db.readDailyProgressData();
-            reports = (data && data.reports) || [];
-            contractors = (data && data.contractors) || [];
-        } else if (context.dailyProgressService && typeof context.dailyProgressService.listReports === 'function') {
-            reports = await context.dailyProgressService.listReports();
-        }
+        const { reports, contractors } = await getAllData(context);
 
         const dayReports = reports.filter(r => r.date === dateStr && !r.deleted);
 
@@ -309,27 +311,19 @@ async function buildDailySummary(dateStr, context = {}) {
   • Unskilled Labour: <b>${totalUnskilled}</b>
 
 📝 <b>Reports Submitted:</b> ${dayReports.length} Site Reports
-👷 <b>Active Teams:</b> ${activeContractorNames.length ? activeContractorNames.join(', ') : 'Koi submission nahi'}
+👷 <b>Active Teams:</b> ${activeContractorNames.length ? activeContractorNames.join(', ') : 'No submissions.'}
 📍 <b>Active Feeders:</b> ${activeFeeders.size ? Array.from(activeFeeders).join(', ') : 'None'}
 
-<i>Detailed report dekhne ke liye portal login karein.</i>
+<i>Sign in to the portal to view the detailed report.</i>
 `.trim();
     } catch (e) {
-        return `⚠️ Summary generate karne me samasya aayi: ${e.message}`;
+        return `⚠️ Unable to generate the summary: ${e.message}`;
     }
 }
 
 async function buildPendingReport(dateStr, context = {}) {
     try {
-        const db = context.db;
-        let reports = [];
-        let contractors = [];
-
-        if (db && typeof db.readDailyProgressData === 'function') {
-            const data = await db.readDailyProgressData();
-            reports = (data && data.reports) || [];
-            contractors = (data && data.contractors) || [];
-        }
+        const { reports, contractors } = await getAllData(context);
 
         const submittedContractorIds = new Set(
             reports.filter(r => r.date === dateStr && !r.deleted).map(r => String(r.contractorId).toLowerCase())
@@ -339,7 +333,7 @@ async function buildPendingReport(dateStr, context = {}) {
 
         let list = '';
         if (pending.length === 0) {
-            list = '🎉 <b>Sabhi contractors ne aaj ki report submit kar di hai!</b>';
+            list = '🎉 <b>All contractors have submitted today\'s report.</b>';
         } else {
             list = pending.slice(0, 20).map((c, i) => `${i + 1}. <b>${c.name}</b> (${c.feeder || 'Site'})`).join('\n');
             if (pending.length > 20) list += `\n<i>...aur ${pending.length - 20} contractors</i>`;
@@ -380,13 +374,20 @@ async function getAllData(context = {}) {
     let contractors = [];
     let items = [];
 
-    if (db && typeof db.readDailyProgressData === 'function') {
+    if (typeof context.readDailyProgressData === 'function') {
+        const data = await context.readDailyProgressData();
+        reports = data?.reports || [];
+        contractors = data?.contractors || [];
+        items = data?.items || [];
+    } else if (db && typeof db.readDailyProgressData === 'function') {
         const data = await db.readDailyProgressData();
         reports = (data && data.reports) || [];
         contractors = (data && data.contractors) || [];
         items = (data && data.items) || [];
     } else if (context.dailyProgressService && typeof context.dailyProgressService.listReports === 'function') {
         reports = await context.dailyProgressService.listReports();
+    } else if (typeof context.dailyProgressService?.reports === 'function') {
+        reports = await context.dailyProgressService.reports();
     }
     return { reports, contractors, items };
 }
@@ -445,7 +446,7 @@ async function buildExecutiveDashboard(context = {}) {
 • Total Reports Recorded: <b>${monthReports.length} Reports</b>
 
 🔘 <b>Quick Action Buttons:</b>
-Niche diye gaye buttons se kisi bhi report ko ek tap me kholein 👇
+Select a button below to open a report 👇
 `.trim();
     } catch (e) {
         return `⚠️ Dashboard generation error: ${e.message}`;
@@ -492,7 +493,7 @@ async function buildWeeklySummary(context = {}) {
 
         let contractorLines = '';
         if (sortedContractors.length === 0) {
-            contractorLines = '<i>Pichle 7 dino me koi report submit nahi hui.</i>';
+            contractorLines = '<i>No reports were submitted in the last seven days.</i>';
         } else {
             contractorLines = sortedContractors.map((c, i) => {
                 return `<b>${i + 1}. ${escapeHtml(c.name)}</b> (${escapeHtml(c.feeder)})\n   • Days Active: <b>${c.days.size} din</b> | Labour: <b>${c.totalWorkers} man-days</b>`;
@@ -576,7 +577,7 @@ async function buildMonthlySummary(monthStr, context = {}) {
 
         let contractorLines = '';
         if (sortedContractors.length === 0) {
-            contractorLines = '<i>Is mahine me koi submission nahi mila.</i>';
+            contractorLines = '<i>No submissions were found this month.</i>';
         } else {
             contractorLines = sortedContractors.map((c, i) => {
                 return `${i + 1}. <b>${escapeHtml(c.name)}</b>\n   • Days Worked: <b>${c.days.size} Days</b> | Man-days: <b>${c.totalWorkers}</b> | Site: ${escapeHtml(c.feeder)}`;
@@ -636,7 +637,7 @@ async function buildContractorWiseReport(query, context = {}) {
             ).sort((a, b) => b.date.localeCompare(a.date));
 
             if (cReports.length === 0) {
-                return `⚠️ <b>${escapeHtml(cName)}</b> ka koi daily progress report nahi mila.`;
+                return `⚠️ <b>${escapeHtml(cName)}</b> has no Daily Progress reports.`;
             }
 
             let totalLabour = 0;
@@ -674,7 +675,7 @@ ${last5}
             const hasToday = reports.some(r => String(r.contractorId).toLowerCase() === String(c.id).toLowerCase() && r.date === todayStr && !r.deleted);
             const monthDays = new Set(reports.filter(r => String(r.contractorId).toLowerCase() === String(c.id).toLowerCase() && r.date.startsWith(curMonth) && !r.deleted).map(r => r.date)).size;
             const badge = hasToday ? '🟢' : '🔴';
-            return `${badge} <b>${c.name}</b> (${c.feeder || 'Site'})\n   • Aaj: ${hasToday ? 'Submitted ✅' : 'Pending ⏳'} | Month: ${monthDays} days`;
+            return `${badge} <b>${c.name}</b> (${c.feeder || 'Site'})\n   • Today: ${hasToday ? 'Submitted ✅' : 'Pending ⏳'} | Month: ${monthDays} days`;
         }).join('\n\n');
 
         return `
@@ -684,8 +685,8 @@ ${last5}
 
 ${list}
 
-💡 <i>Kisi contractor ki deep report dekhne ke liye type karein:</i>
-<code>/contractor [name]</code> (jaise: <code>/contractor mangesh</code>)
+💡 <i>To view a detailed contractor report, enter:</i>
+<code>/contractor [name]</code> (for example: <code>/contractor mangesh</code>)
 `.trim();
     } catch (e) {
         return `⚠️ Contractor report error: ${e.message}`;
@@ -693,6 +694,8 @@ ${list}
 }
 
 module.exports = {
+    verifyWebhook,
+    authorizedChat,
     BOT_TOKEN,
     DEFAULT_CHAT_ID,
     sendMessage,

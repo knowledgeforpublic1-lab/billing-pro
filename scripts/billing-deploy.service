@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify and deploy Billing releases from Git
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+User=opc
+WorkingDirectory=/home/opc/billing-pro
+ExecStart=/usr/bin/python3 /home/opc/billing-pro/scripts/deploy-vps.py --auto --ref master
+TimeoutStartSec=1200
+Nice=10

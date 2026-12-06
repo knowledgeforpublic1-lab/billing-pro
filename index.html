@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script src="/js/storage-transport.js?v=20261124_transfer_idle"></script>
+    <script src="/js/storage-transport.js?v=20261206_audit_fix"></script>
 <script>
     /* Phone ko alag mobile page par bhejo — desktop view bilkul same rehta hai.
        Wapas aana ho to mobile page par "Desktop version" dabao (?view=desktop). */
@@ -93,8 +93,8 @@
     <!-- ExcelJS for Super Styled Excel Export with Formulas -->
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" defer></script>
     <!-- SheetJS for Super Fast Stock Excel Parsing -->
-    <script src="/Reconciliation%20master/xlsx.full.min.js?v=0.20.3" defer></script>
-    <script src="/js/jszip.min.js?v=3.10.2" defer></script>
+    <script src="/Reconciliation%20master/xlsx.full.min.js?v=20261206_audit_fix" defer></script>
+    <script src="/js/jszip.min.js?v=20261206_audit_fix" defer></script>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -104,10 +104,10 @@
         href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
         rel="stylesheet">
 
-    <link rel="stylesheet" href="css/style.css?v=20261118_master_toggle5">
-<link rel="stylesheet" href="css/sap-theme.css?v=20261130_pole_units">
-<link rel="stylesheet" href="css/daily-progress-edit-20261203.css?v=20261203">
-<link rel="stylesheet" href="css/daily-progress-dashboard-sheet.css?v=20261128_v2">
+    <link rel="stylesheet" href="css/style.css?v=20261206_audit_fix">
+<link rel="stylesheet" href="css/sap-theme.css?v=20261206_audit_fix">
+<link rel="stylesheet" href="css/daily-progress-edit-20261203.css?v=20261206_audit_fix">
+<link rel="stylesheet" href="css/daily-progress-dashboard-sheet.css?v=20261206_audit_fix">
 </head>
 
 <body>
@@ -1946,7 +1946,7 @@
                                             </div>
                                         </template>
                                         <div v-else class="searchable-dropdown-empty" style="padding: 12px; text-align: center; color: #64748b; font-size: 0.78rem;">
-                                            Koi contractor match nahi hua
+                                            No matching contractors.
                                         </div>
                                     </div>
                                 </div>
@@ -2001,7 +2001,7 @@
                                             <span class="searchable-dropdown-item-meta" v-if="loc.substation">{{ loc.substation }}</span>
                                         </div>
                                         <div v-if="!dpSearchFilteredLocations.length" class="searchable-dropdown-empty">
-                                            Koi feeder match nahi hua "{{ dpLocationSearchQuery }}"
+                                            No matching feeders for "{{ dpLocationSearchQuery }}"
                                         </div>
                                         <div class="searchable-dropdown-item" :class="{ selected: dailyProgressLocationId === 'legacy' }" @click="selectDpLocation('legacy')">
                                             <span style="color: var(--dp-text-muted); font-style: italic;">Legacy / Unassigned (Old Entries)</span>
@@ -2122,7 +2122,7 @@
                             </div>
 
                             <div v-if="!dailyProgressEnteredContractors.length" style="padding: 10px 14px; font-size: 0.75rem; color: var(--text-muted); font-style: italic;">
-                                Is date range me kisi bhi contractor ki daily progress entry nahi mili.
+                                No Daily Progress entries were found for any contractor in this date range.
                             </div>
                         </div>
                     </details>
@@ -2211,7 +2211,7 @@
                                         <tr v-if="!dailyProgressVisibleItems.length">
                                             <td class="dp-sheet-empty" colspan="6" style="text-align: center; padding: 26px 16px; color: var(--text-muted);">
                                                 <div style="font-size: 0.82rem; font-weight: 700; margin-bottom: 4px;">
-                                                    {{ dailyProgressFilter === 'issued' ? '📦 Is contractor ko abhi koi material issue nahi mila hai' : 'No matching materials found.' }}
+                                                    {{ dailyProgressFilter === 'issued' ? '📦 No materials have been issued to this contractor.' : 'No matching materials found.' }}
                                                 </div>
                                                 <div style="font-size: 0.72rem; margin-bottom: 10px;">
                                                     {{ dailyProgressFilter === 'issued' ? 'Aap All Materials choose karke consumption record kar sakte hain ya Record Stock Issue dabayein:' : 'Try clearing search or switching filter' }}
@@ -2745,7 +2745,7 @@
 
                                     <tr v-if="!getDailyProgressExportPreviewItems().length">
                                         <td :colspan="5 + getDailyProgressExportDays().length + 2" style="text-align: center; padding: 30px; color: var(--text-muted);">
-                                            Koi item match nahi hua. "All Sheet Rows" filter select karein ya search clear karein.
+                                            No matching items. Select All Sheet Rows or clear the search.
                                         </td>
                                     </tr>
                                 </tbody>
@@ -3001,7 +3001,7 @@
                                 </div>
                             </div>
                             <div v-if="!dailyProgressShareFilteredContractors.length" style="padding: 16px; text-align: center; color: var(--text-muted); font-size: 0.78rem;">
-                                Koi contractor match nahi hua. Search clear karein.
+                                No matching contractors. Clear the search.
                             </div>
                         </div>
 
@@ -3310,8 +3310,8 @@
             <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:280px;">
                 <span style="font-size:1.4rem;">⚠️</span>
                 <div>
-                    <div style="font-size:0.86rem;font-weight:700;color:#ffffff;">Cloud aur is PC ki copy alag hain — sync review chahiye</div>
-                    <div style="font-size:0.75rem;color:#fde68a;">Data surakshit hai. Kripya chunein ki aapko is computer ka data rakhna hai ya cloud ka:</div>
+                    <div style="font-size:0.86rem;font-weight:700;color:#ffffff;">Cloud and device copies differ. Review the sync conflict.</div>
+                    <div style="font-size:0.75rem;color:#fde68a;">Your data is retained. Choose whether to keep the device copy or the cloud copy:</div>
                 </div>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -3324,7 +3324,7 @@
                 <button type="button" @click="dismissConflictBanner" style="background:none;border:none;color:#fde68a;font-size:1.2rem;cursor:pointer;padding:2px 6px;margin-left:4px;" title="Dismiss">✕</button>
             </div>
         </div>
-        <div v-if="localSaveFailed" role="alert" class="no-print" style="position:fixed;bottom:30px;left:12px;right:12px;z-index:9000;padding:12px;background:#7f1d1d;color:white;border:2px solid #f87171;border-radius:6px;">⚠ Local save failed — browser mein copy save nahi hui. Page band/refresh karne se pehle cloud save confirm karein ya backup export karein.</div>
+        <div v-if="localSaveFailed" role="alert" class="no-print" style="position:fixed;bottom:30px;left:12px;right:12px;z-index:9000;padding:12px;background:#7f1d1d;color:white;border:2px solid #f87171;border-radius:6px;">⚠ Local save failed. Confirm a cloud save or export a backup before closing or refreshing this page.</div>
         <!-- Column filter is outside the scaled table so it stays readable. -->
         <div v-if="recoFilterActiveKey && currentView === 'reconciliation'" class="reco-filter-popover no-print" :style="recoFilterPosition"
              v-click-outside="closeRecoColumnFilter" role="dialog" aria-labelledby="reco-filter-title" @keydown.esc.stop="closeRecoColumnFilter">
@@ -4204,7 +4204,7 @@
                 <div class="modal-body" style="padding: 0.85rem;">
 
                     <div v-if="isFinalized" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 8px; padding: 0.55rem 0.8rem; margin-bottom: 0.65rem; font-size: 0.78rem; font-weight: 700; color: #f87171;">
-                        🔒 Bill finalized hai — SAP Master edit karne ke liye pehle Unlock karo.
+                        🔒 This bill is finalized. Unlock it before editing the SAP Master.
                     </div>
 
                     <!-- Toolbar -->
@@ -4859,7 +4859,7 @@
                     <div style="display: flex; align-items: flex-start; gap: 10px; background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.2); border-radius: 10px; padding: 10px 12px; margin-bottom: 20px;">
                         <span style="font-size: 1.15rem; line-height: 1.2;">🛡️</span>
                         <div style="font-size: 0.81rem; color: var(--text-main, #334155); line-height: 1.45;">
-                            <strong>Security Verification:</strong> Material Mapping ya Pole Schedule rows add/delete karne ke liye Admin Password verify karein.
+                            <strong>Security Verification:</strong> Verify the admin password before adding or deleting material mapping or Pole Schedule rows.
                         </div>
                     </div>
 
@@ -4895,7 +4895,7 @@
 
                         <!-- Quick note that normal billing is open -->
                         <div style="font-size: 0.74rem; color: var(--text-muted, #94a3b8); margin-bottom: 20px; line-height: 1.4;">
-                            💡 Portal login ke baad normal bill entry available hai. Protected changes ke liye Admin verification chahiye.
+                            💡 Normal bill entry is available after portal login. Protected changes require admin verification.
                         </div>
 
                         <!-- Action Buttons -->
@@ -5132,50 +5132,50 @@
     <!-- ============================================ -->
 
     <!-- Data Constants (loaded first) -->
-    <script defer src="js/data/default-sap-materials.js?v=20261111_stock_exact"></script>
+    <script defer src="js/data/default-sap-materials.js?v=20261206_audit_fix"></script>
     <!-- ⚡ 8.1MB SAP stock (contractor-sap-issues.js) + 2.2MB old-reco ab lazy load hote hain — app.js mounted() me, boot ke BAAD (blocking parse-time par nahi) -->
-    <script defer src="js/data/default-activities.js?v=20261111_stock_exact"></script>
-    <script defer src="js/data/default-pole-schedules.js?v=20261111_stock_exact"></script>
-    <script defer src="js/data/default-contractors.js?v=20261117_master_full_v2"></script>
-    <script defer src="js/data/default-sap-contractor-mapping.js?v=20261116"></script>
-    <script defer src="js/data/default-master-abstract.js?v=20261111_stock_exact"></script>
-    <script defer src="js/data/default-companies.js?v=20261111_stock_exact"></script>
-    <script defer src="js/data/default-invoice.js?v=20261111_stock_exact"></script>
-    <script defer src="js/data/default-feeders.js?v=20261121_locations_share_v3"></script>
+    <script defer src="js/data/default-activities.js?v=20261206_audit_fix"></script>
+    <script defer src="js/data/default-pole-schedules.js?v=20261206_audit_fix"></script>
+    <script defer src="js/data/default-contractors.js?v=20261206_audit_fix"></script>
+    <script defer src="js/data/default-sap-contractor-mapping.js?v=20261206_audit_fix"></script>
+    <script defer src="js/data/default-master-abstract.js?v=20261206_audit_fix"></script>
+    <script defer src="js/data/default-companies.js?v=20261206_audit_fix"></script>
+    <script defer src="js/data/default-invoice.js?v=20261206_audit_fix"></script>
+    <script defer src="js/data/default-feeders.js?v=20261206_audit_fix"></script>
 
     <!-- Core Storage Engine (IndexedDB + LocalStorage) -->
-    <script defer src="js/core/storage.js?v=20261118_review4"></script>
-    <script defer src="js/cloud-datasets.js?v=20261202_admin_recovery"></script>
+    <script defer src="js/core/storage.js?v=20261206_audit_fix"></script>
+    <script defer src="js/cloud-datasets.js?v=20261206_audit_fix"></script>
 
     <!-- Utility Modules -->
-    <script defer src="js/utils.js?v=20261117_mobile_users_v10"></script>
-    <script defer src="js/auth.js?v=20261124_mapping_reverify"></script>
-    <script defer src="js/history.js?v=20261114_contractor_mapping"></script>
+    <script defer src="js/utils.js?v=20261206_audit_fix"></script>
+    <script defer src="js/auth.js?v=20261206_audit_fix"></script>
+    <script defer src="js/history.js?v=20261206_audit_fix"></script>
 
     <!-- Feature Modules -->
     <script>window.BillingSharedMappingDefaults = true;</script>
-    <script defer src="js/sync-new-bill-20261203.js?v=20261204_delete_loading"></script>
-    <script defer src="js/data/reconciliation-stock-aliases.js?v=20261124_stock_identity"></script>
-    <script defer src="js/stock-identity.js?v=20261124_stock_identity"></script>
-    <script defer src="js/billing.js?v=20261130_invoice_locations"></script>
-    <script defer src="js/mapping.js?v=20261114_contractor_mapping"></script>
-    <script defer src="js/contractor-mapping.js?v=20261130_mapping_units"></script>
-    <script defer src="js/reco-layout.js?v=20261114_reco_header"></script>
-    <script defer src="js/reco-filters.js?v=20261114_reco_filter_fix"></script>
-    <script defer src="js/reco-units.js?v=20261114_conductor_km"></script>
-    <script defer src="js/views.js?v=20261117_entry_performance"></script>
-    <script defer src="js/export.js?v=20261114_conductor_km"></script>
-    <script defer src="js/pole-schedule.js?v=20261130_edit_units"></script>
-    <script defer src="js/stock-importer.js?v=20261202_stock_admin"></script>
-    <script defer src="js/old-reco-importer.js?v=20261118_review4"></script>
+    <script defer src="js/sync-new-bill-20261203.js?v=20261206_audit_fix"></script>
+    <script defer src="js/data/reconciliation-stock-aliases.js?v=20261206_audit_fix"></script>
+    <script defer src="js/stock-identity.js?v=20261206_audit_fix"></script>
+    <script defer src="js/billing.js?v=20261206_audit_fix"></script>
+    <script defer src="js/mapping.js?v=20261206_audit_fix"></script>
+    <script defer src="js/contractor-mapping.js?v=20261206_audit_fix"></script>
+    <script defer src="js/reco-layout.js?v=20261206_audit_fix"></script>
+    <script defer src="js/reco-filters.js?v=20261206_audit_fix"></script>
+    <script defer src="js/reco-units.js?v=20261206_audit_fix"></script>
+    <script defer src="js/views.js?v=20261206_audit_fix"></script>
+    <script defer src="js/export.js?v=20261206_audit_fix"></script>
+    <script defer src="js/pole-schedule.js?v=20261206_audit_fix"></script>
+    <script defer src="js/stock-importer.js?v=20261206_audit_fix"></script>
+    <script defer src="js/old-reco-importer.js?v=20261206_audit_fix"></script>
 
-    <script defer src="js/sap-work-orders.js?v=20261202_wo_visibility"></script>
-    <script defer src="js/data/default-daily-progress.js?v=20261116"></script>
-    <script defer src="js/share-link.js?v=20261121_locations_share_v3"></script>
-    <script defer src="js/daily-progress-edit-20261203.js?v=20261206_excel_fix"></script>
-    <script defer src="js/daily-progress-access-edit-20261203.js?v=20261204_delete_loading"></script>
+    <script defer src="js/sap-work-orders.js?v=20261206_audit_fix"></script>
+    <script defer src="js/data/default-daily-progress.js?v=20261206_audit_fix"></script>
+    <script defer src="js/share-link.js?v=20261206_audit_fix"></script>
+    <script defer src="js/daily-progress-edit-20261203.js?v=20261206_audit_fix"></script>
+    <script defer src="js/daily-progress-access-edit-20261203.js?v=20261206_audit_fix"></script>
     <!-- Core Application (creates and mounts Vue app) -->
-    <script defer src="js/core/app-edit-20261203.js?v=20261206_date_fix"></script>
+    <script defer src="js/core/app-edit-20261203.js?v=20261206_audit_fix"></script>
 </body>
 
 </html>

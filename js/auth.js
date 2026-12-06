@@ -43,7 +43,7 @@
                 return true;
             } catch (e) {
                 this.isPortalUnlocked = false;
-                if (e.status !== 401) this.portalPasswordError = 'Login service se connection nahi hua. Internet check karke retry karein.';
+                if (e.status !== 401) this.portalPasswordError = 'Unable to connect to the login service. Check your connection and try again.';
                 return false;
             } finally {
                 this.authReady = true;
@@ -60,7 +60,7 @@
                 this.showPortalPasswordText = false;
                 await this.preparePortalWorkspace();
             } catch (e) {
-                this.portalPasswordError = e.message || 'Login nahi hua. Dobara try karein.';
+                this.portalPasswordError = e.message || 'Login failed. Please try again.';
             } finally { this.authBusy = false; }
         },
         async preparePortalWorkspace() {
@@ -76,7 +76,7 @@
                     this.workspaceReady = true;
                     await this.$nextTick();
                 } catch (e) {
-                    this.portalPasswordError = e.message || 'Saved bill open nahi hua. Dobara try karein.';
+                    this.portalPasswordError = e.message || 'Unable to open the saved bill. Please try again.';
                 } finally {
                     this.workspaceLoading = false;
                     this._workspacePromise = null;
@@ -96,7 +96,7 @@
                 const result = await this.authRequest('forgot-password', {});
                 this.passwordResetMessage = result.message;
             } catch (e) {
-                this.portalPasswordError = e.message || 'Reset email send nahi hua. Dobara try karein.';
+                this.portalPasswordError = e.message || 'Unable to send the reset email. Please try again.';
             } finally { this.resetBusy = false; }
         },
         lockPortalLocally() {
@@ -105,7 +105,7 @@
                 try {
                     if (typeof this.showToast === 'function') {
                         const mins = Number(this.authIdleMinutes) || 5;
-                        this.showToast(mins + ' minute inactivity: Kaam save karke session logout ho gaya hai.', 'info');
+                        this.showToast(mins + ' minutes of inactivity: your work was saved and the session was signed out.', 'info');
                     }
                 } catch (e) {}
             }
@@ -150,7 +150,7 @@
             try { await this.authRequest('logout', {}); } catch (e) {}
             this.lockPortalLocally();
             this.authBusy = false;
-            this.showToast('Portal locked. Kaam local storage mein rakha gaya hai.', 'info');
+            this.showToast('Portal locked. Your work is retained on this device.', 'info');
         },
         openAdminModal(callback) {
             this.showAddSapWoModal = false;
@@ -180,11 +180,11 @@
                 this.showAdminModal = false;
                 const callback = this.adminPendingCallback;
                 this.adminPendingCallback = null;
-                this.showToast('Admin access verified hai', '✅');
+                this.showToast('Admin access verified.', '✅');
                 if (typeof callback === 'function') callback();
                 if (typeof this.retryPendingContractorMappings === 'function') await this.retryPendingContractorMappings();
             } catch (e) {
-                this.adminPasswordError = e.message || 'Admin verification nahi hua.';
+                this.adminPasswordError = e.message || 'Admin verification failed.';
             } finally { this.authBusy = false; }
         },
         startAdminElevatedTimer() { this.updateAuthCountdown(); },

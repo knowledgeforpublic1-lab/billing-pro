@@ -44,7 +44,7 @@ function setup() {
         reports: [oldReport], dirty: true, showToast(message) { toasts.push(message); } });
     return { app, requests, toasts, output: () => output, clicks: () => clicks, failExport() { exportFails = true; } };
 }
-test('share user saves then downloads latest location sheet with SET and NO preserved separately', async () => {
+test('share user saves then downloads latest location sheet using only the stock unit', async () => {
     const s = setup(), { app } = s;
     await app.saveProgress();
     assert.equal(app.dirty, false);
@@ -57,11 +57,10 @@ test('share user saves then downloads latest location sheet with SET and NO pres
     const book = new ExcelJS.Workbook(); await book.xlsx.load(s.output());
     const rows = [];
     book.worksheets[0].eachRow(row => { if (String(row.getCell(2).value) === '100') rows.push(row); });
-    assert.equal(rows.length, 2);
+    assert.equal(rows.length, 1);
     const units = Object.fromEntries(rows.map(row => [row.getCell(4).value, row]));
     assert.equal(units.NO.getCell(9).value, 9, 'Dec 5 uses fresh confirmed server data, not cached 7');
-    assert.equal(units.SET.getCell(8).value, 2, 'Dec 4 original SET value remains SET');
-    assert.match(units.SET.getCell(3).value, /saved unit; verify/);
+    assert.equal(units.NO.getCell(8).value, 2, 'Dec 4 keeps its quantity and displays the stock unit');
     assert.equal(app.reports[0].quantities[15], 2);
     for (const request of s.requests) assert.equal(request.headers['X-DP-Share-Contractor'], 'team-a');
     app.selectedDate = '2026-11-27'; app.openExportTab();

@@ -200,7 +200,7 @@ test('Backend queryExportData + Frontend Export Sheet + ExcelJS match across all
     vmState.dailyProgressExportTo = '2026-08-10';
     await vmState.downloadDailyProgressExcel();
     assert.equal(downloadedBuffer, null);
-    assert.ok(toasts.some(t => /No Data Found/i.test(t.msg)));
+    assert.ok(toasts.some(t => /No progress data found/i.test(t.msg)));
 });
 
 test('Contractor spelling variants (parth_enterpeises vs parthenterises) both load on 26th and 27th Nov', async () => {

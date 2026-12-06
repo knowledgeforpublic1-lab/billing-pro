@@ -3,3 +3,5 @@
 node_modules
 test
 backups
+__pycache__
+*.pyc

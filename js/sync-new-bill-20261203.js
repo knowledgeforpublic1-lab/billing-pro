@@ -173,10 +173,10 @@ window.SyncModule = {
                 this.gdriveFilesList = files;
                 this.gdriveRootFolderUrl = rootFolderUrl;
             } else {
-                this.gdriveFilesError = 'Google Drive se connect nahi ho saka. Kripya apna internet connection ya Webhook settings check karein.';
+                this.gdriveFilesError = 'Unable to connect to Google Drive. Check your connection and webhook settings.';
             }
         } catch(err) {
-            this.gdriveFilesError = 'Connection error: ' + (err.message || 'Drive connect nahi ho paya');
+            this.gdriveFilesError = 'Connection error: ' + (err.message || 'Unable to connect to Drive.');
         } finally {
             this.isLoadingDriveFiles = false;
         }
@@ -184,7 +184,7 @@ window.SyncModule = {
     async openBillFromGoogleDrive(file) {
         if (!file || !file.id) return;
         this.openingDriveFileId = file.id;
-        this.showToast(`Google Drive se [${file.name}] download ho rahi hai... ⏳`, '☁️');
+        this.showToast(`Downloading [${file.name}] from Google Drive... ⏳`, '☁️');
         try {
             const webhookUrl = typeof this.getEffectiveDriveWebhookUrl === 'function' ? this.getEffectiveDriveWebhookUrl() : '';
             let fileData = null;
@@ -213,7 +213,7 @@ window.SyncModule = {
             }
 
             if (!fileData) {
-                throw new Error('Google Drive se file download nahi ho payi. File permissions ya internet check karein.');
+                throw new Error('Unable to download the Drive file. Check file permissions and your connection.');
             }
 
             // Convert base64 to binary buffer
@@ -228,7 +228,7 @@ window.SyncModule = {
         } catch(err) {
             console.error('Failed to open bill from Google Drive:', err);
             this.showToast('Drive file open fail: ' + (err.message || err), '❌');
-            alert('Google Drive file open nahi ho payi:\n' + (err.message || err));
+            alert('Unable to open the Drive file:\n' + (err.message || err));
         } finally {
             this.openingDriveFileId = null;
         }
@@ -261,7 +261,7 @@ window.SyncModule = {
                 } catch(err) {
                     console.error('File parsing error:', err);
                     this.showToast('File parse error: ' + (err.message || err), '❌');
-                    alert('Excel file parse nahi ho payi: ' + (err.message || err));
+                    alert('Unable to read the Excel file: ' + (err.message || err));
                 }
             };
             reader.onerror = () => {
@@ -279,14 +279,14 @@ window.SyncModule = {
         this.isParsingBillFile = true;
         try {
             if (!window.ExcelJS) {
-                throw new Error('ExcelJS library load nahi hai. Page refresh karein.');
+                throw new Error('The Excel library did not load. Refresh the page.');
             }
             const workbook = new window.ExcelJS.Workbook();
             await workbook.xlsx.load(buffer);
 
             const invSheet = workbook.getWorksheet('Tax Invoice');
             if (!invSheet) {
-                throw new Error('Is Excel file me "Tax Invoice" sheet nahi mili. Kripya Billing Pro dwara export ki gayi invoice file chunein.');
+                throw new Error('This Excel file has no Tax Invoice sheet. Select an invoice exported by Billing Pro.');
             }
 
             // Parse Project Name from Row 2
@@ -533,10 +533,10 @@ window.SyncModule = {
             this.showToast('Saving current bill before starting new...', '⏳');
             try {
                 if (await this.syncToMongoNow({ manual: true }) === false) {
-                    this.showToast('Current bill cloud save pending hai. Naya bill banane se pehle save complete karein; mapping aur entries safe hain.', '⚠️');
+                    this.showToast('Cloud saving is pending. Complete the save before creating a new bill. Mapping and entries are retained.', '⚠️');
                     return false;
                 }
-            } catch(e) { this.showToast('Current bill save nahi hua: ' + e.message, '⚠️'); return false; }
+            } catch(e) { this.showToast('Unable to save the current bill: ' + e.message, '⚠️'); return false; }
 
             if (window.BillingSharedMappingDefaults && typeof this.loadContractorMapping === 'function') await this.loadContractorMapping(this.contractorMappingId());
             if (typeof this.resetAllManualDataKeepMapping === 'function') {
@@ -749,7 +749,7 @@ window.SyncModule = {
         this.historyIndex = -1;
     },
     resetCurrentBillQuantities() {
-        if (!confirm('Kya aap current bill ki sabhi quantities aur manual entries blank karna chahte hain?\n\n(Aapka SAP Mapping Master bilkul safe rahega)')) {
+        if (!confirm('Clear all quantities and manual entries in the current bill?\n\nThe SAP Mapping Master will be preserved.')) {
             return;
         }
         this.resetAllManualDataKeepMapping();
@@ -757,7 +757,7 @@ window.SyncModule = {
         if (typeof this.syncToMongoNow === 'function') {
             this.syncToMongoNow({ manual: true });
         }
-        this.showToast('Current bill ki sabhi quantities blank kar di gayi hain! Mapping safe hai ✅', '🧹');
+        this.showToast('All quantities in the current bill were cleared. Mapping is preserved. ✅', '🧹');
     },
     async createNewBill() {
         if (this._isStartingNewBill) return;
@@ -787,10 +787,10 @@ window.SyncModule = {
             // The normal sync path skips an unchanged, acknowledged bill.
             // Unsaved edits must still be confirmed before resetting anything.
             if (await this.syncToMongoNow({ manual: true }) === false) {
-                this.showToast('Current bill cloud save pending hai. Naya bill banane se pehle save complete karein; mapping aur entries safe hain.', '⚠️');
+                this.showToast('Cloud saving is pending. Complete the save before creating a new bill. Mapping and entries are retained.', '⚠️');
                 return false;
             }
-        } catch(e) { this.showToast('Current bill save nahi hua: ' + e.message, '⚠️'); return false; }
+        } catch(e) { this.showToast('Unable to save the current bill: ' + e.message, '⚠️'); return false; }
 
         // Reset all manual values (quantities, extra items, calculator, invoice) while keeping all SAP mappings intact
         if (window.BillingSharedMappingDefaults && typeof this.loadContractorMapping === 'function') await this.loadContractorMapping(this.contractorMappingId());
@@ -852,10 +852,10 @@ window.SyncModule = {
         this.showSavedBillsModal = false;
         if (typeof this.takeSnapshot === 'function') this.takeSnapshot();
         if (saved === false) {
-            this.showToast(`New Bill [${cleanBillNo}] ki cloud save pending hai. Page band karne se pehle save complete karein.`, '⚠️');
+            this.showToast(`Cloud saving for new bill [${cleanBillNo}] is pending. Complete the save before closing this page.`, '⚠️');
             return false;
         }
-        this.showToast(`New Bill [${cleanBillNo}] created! Sabhi quantities blank, mapping safe hai 🎉`, '✨');
+        this.showToast(`New bill [${cleanBillNo}] created. Quantities are blank and mapping is preserved. 🎉`, '✨');
     },
     async openBill(dataId) {
         if (!dataId) return;
@@ -1012,7 +1012,7 @@ window.SyncModule = {
             return this.discardActiveBill(b);
         }
         const billLabel = b.billNo || b.dataId;
-        const ok = confirm(`Kya aap sach me Bill [${billLabel}] ko database se DELETE karna chahte hain?\n\nYeh action wapas nahi hoga.`);
+        const ok = confirm(`Permanently DELETE bill [${billLabel}] from the database?\n\nThis action cannot be undone.`);
         if (!ok) return;
 
         this.showToast(`Deleting bill [${billLabel}]...`, '⏳');
@@ -1036,11 +1036,11 @@ window.SyncModule = {
         if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.deleteSelectedDashboardBills())) return;
         const ids = (this.selectedDashboardBillIds || []).slice();
         if (ids.length === 0) {
-            this.showToast('Pehle bills select karein', 'ℹ️');
+            this.showToast('Select bills first.', 'ℹ️');
             return;
         }
         const count = ids.length;
-        const ok = confirm(`Kya aap sach me in ${count} bills ko database se DELETE karna chahte hain?\n\nYeh action wapas nahi hoga.`);
+        const ok = confirm(`Permanently DELETE these ${count} bills from the database?\n\nThis action cannot be undone.`);
         if (!ok) return;
 
         this.showToast(`${count} bills delete ho rahe hain...`, '⏳');
@@ -1095,14 +1095,14 @@ window.SyncModule = {
         if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.discardActiveBill(targetBill))) return;
         const targetId = (targetBill && (targetBill.dataId || targetBill.id)) || this.activeBillId || 'main-billing-state';
         if (targetId === 'main-billing-state') {
-            const ok = confirm(`Current workspace ko BLANK karna chahte hain?\n\n• Sari filled measurements aur amounts clear ho jayengi\n• SAP material mapping bilkul SAFE rahegi`);
+            const ok = confirm(`Clear the current workspace?\n\nAll entered measurements and amounts will be cleared. SAP material mapping will be preserved.`);
             if (!ok) return;
             this.resetAllManualDataKeepMapping({ resetLocations: true });
-            this.showToast('Workspace blank ho gaya', 'ℹ️');
+            this.showToast('Workspace cleared.', 'ℹ️');
             return;
         }
         const name = (targetBill && targetBill.billNo) || (this.projectMeta && this.projectMeta.billNo) || targetId;
-        const ok = confirm(`Kya aap Bill [${name}] ko DELETE karna chahte hain?\n\n• Ye bill database se DELETE ho jayega\n• Workspace BLANK ho jayega (SAP mapping safe rahega)\n\nYeh action wapas nahi hoga!`);
+        const ok = confirm(`Permanently DELETE bill [${name}] from the database and clear the workspace?\n\nSAP mapping will be preserved. This action cannot be undone.`);
         if (!ok) return;
 
         this.showToast(`Deleting bill [${name}]...`, '⏳');
@@ -1111,7 +1111,7 @@ window.SyncModule = {
         if (!deleted) return;
         if (targetId !== this.activeBillId) {
             await this.loadSavedBillsList();
-            this.showToast(`Bill [${name}] delete ho gaya`, '🗑️');
+            this.showToast(`Bill [${name}] was deleted.`, '🗑️');
             return;
         }
         // 1) Workspace BLANK karo — quantities/bill-no/invoice sab clear, SAP mapping intact
@@ -1144,7 +1144,7 @@ window.SyncModule = {
 
         // 3) Ab discarded bill ka doc database se delete karo
         if (deleted) {
-            this.showToast(`Bill [${name}] delete ho gaya 🗑️ Blank workspace ready hai`, '🗑️');
+            this.showToast(`Bill [${name}] was deleted. 🗑️ A blank workspace is ready.`, '🗑️');
         }
         await this.loadSavedBillsList();
         this.showSavedBillsModal = false;
@@ -1260,7 +1260,7 @@ window.SyncModule = {
     },
     async backupConflictCopies() {
         const res = await fetch('/api/billing?dataId=' + encodeURIComponent(this.activeBillId || 'latest'));
-        if (!res.ok) throw new Error('Cloud backup load nahi hua');
+        if (!res.ok) throw new Error('Unable to load the cloud backup.');
         const cloud = await res.json();
         if (!cloud.success || !cloud.data) throw new Error('Cloud backup missing');
         const local = this.buildSyncPayload();
@@ -1273,7 +1273,7 @@ window.SyncModule = {
         } else { localStorage.setItem(key, value); }
     },
     async resolveConflictKeepLocal() {
-        if (!window.confirm('Is PC ki copy cloud par replace hogi. Dono copies ka backup pehle banega. Continue?')) return;
+        if (!window.confirm('This device\'s copy will replace the cloud copy. Both copies will be backed up first. Continue?')) return;
         try {
             await this.backupConflictCopies();
             this.cloudConflict = false;
@@ -1282,7 +1282,7 @@ window.SyncModule = {
         } catch(e) { this.cloudConflict = true; this.cloudConflictDismissed = false; this.showToast(e.message, '⚠️'); }
     },
     async resolveConflictLoadCloud() {
-        if (!window.confirm('Cloud copy yahan khulegi. Current entries ka backup pehle banega. Continue?')) return;
+        if (!window.confirm('The cloud copy will open here. Current entries will be backed up first. Continue?')) return;
         try {
             await this.backupConflictCopies();
             await this.loadFromStorage({ forceServer: true, preserveLocalBackup: true, dataId: this.activeBillId || 'latest' });
@@ -1315,7 +1315,7 @@ window.SyncModule = {
         // A bill conflict must not prevent an explicit mapping save.
         if (this.cloudConflict) {
             this.syncStatus = 'error';
-            if (manual) this.showToast('SAP mapping save hai; bill ki local/cloud copies alag hain. Bill sync review karein.', '⚠️');
+            if (manual) this.showToast('SAP mapping is saved. Local and cloud bill copies differ. Review the sync conflict.', '⚠️');
             return false;
         }
         try {
@@ -1350,7 +1350,7 @@ window.SyncModule = {
             }
             if (res.status === 401) {
                 this.syncStatus = 'error';
-                if (manual) this.showToast('Login session expire ho gaya. Dobara login karein.', '🔑');
+                if (manual) this.showToast('Your session has expired. Sign in again.', '🔑');
                 this._scheduleSyncRetry();
                 return false;
             }
@@ -1386,7 +1386,7 @@ window.SyncModule = {
                     this.syncStatus = 'error';
                     if (this._syncRetryTimer) clearTimeout(this._syncRetryTimer);
                     this._syncRetryTimer = null;
-                    this.showToast('Cloud aur local copy alag hain. Automatic save roka gaya hai; pehle copies compare karein.', '⚠️');
+                    this.showToast('Cloud and local copies differ. Automatic saving is paused. Compare both copies first.', '⚠️');
                     return false;
                 }
             }
@@ -1431,7 +1431,7 @@ window.SyncModule = {
             console.error('Cloud sync failed:', err);
             const m = String((err && err.message) || 'network/server error').slice(0, 150);
             if (manual) {
-                this.showToast('Cloud sync FAIL: ' + m + '. Cloud save nahi hua.', '⚠️');
+                this.showToast('Cloud sync FAIL: ' + m + '. Cloud saving was not confirmed.', '⚠️');
             }
             this._scheduleSyncRetry();
             return false;
@@ -1469,7 +1469,7 @@ window.SyncModule = {
             // Keep the current quantities locally before fetching any server copy.
             await this.saveToStorage();
             if (this.localSaveFailed) {
-                this.showToast('Refresh roka gaya: local save fail hua. Pehle cloud save ya backup export karein.', '⚠️');
+                this.showToast('Refresh blocked because the local save failed. Save to the cloud or export a backup first.', '⚠️');
                 return;
             }
             if (this._syncTimer) { clearTimeout(this._syncTimer); this._syncTimer = null; }
@@ -1598,12 +1598,12 @@ window.SyncModule = {
                 this._localSavePromise = Promise.resolve(window.BillingStorage.setItem(localKey, JSON.stringify(dataToSave))).then(result => {
                     if (sequence !== this._localSaveSequence) return result;
                     this.localSaveFailed = !!(result && result.saved === false);
-                    if (this.localSaveFailed) this.showToast('Local save FAIL: browser storage mein copy nahi bani. Page band/refresh na karein; cloud save ya backup export karein.', '⚠️');
+                    if (this.localSaveFailed) this.showToast('Local save failed. Do not close or refresh this page. Save to the cloud or export a backup.', '⚠️');
                     return result;
                 }).catch(error => {
                     if (sequence === this._localSaveSequence) {
                         this.localSaveFailed = true;
-                        this.showToast('Local save FAIL. Page band/refresh na karein; cloud save ya backup export karein.', '⚠️');
+                        this.showToast('Local save failed. Do not close or refresh this page. Save to the cloud or export a backup.', '⚠️');
                     }
                     console.error('Local persistence failed:', error);
                     return { saved: false };
@@ -1622,7 +1622,7 @@ window.SyncModule = {
             return this._localSavePromise;
         } catch (e) {
             this.localSaveFailed = true;
-            this.showToast('Local save FAIL. Page band/refresh na karein; backup export karein.', '⚠️');
+            this.showToast('Local save failed. Do not close or refresh this page. Export a backup.', '⚠️');
             console.error('Save error', e);
         }
     },
@@ -1690,7 +1690,7 @@ window.SyncModule = {
 
           if (opts && opts.preserveLocalBackup && (!json || !json.data || json.dataId !== targetBillId)) {
               this._loadingContractorMapping = false;
-              this.showToast('Recovery bill load nahi hua; data replace nahi kiya gaya. Internet check karke dobara kholein.', '⚠️');
+              this.showToast('Unable to load the recovery bill. Data was not replaced. Check your connection and reopen it.', '⚠️');
               return false;
           }
 
@@ -1743,7 +1743,7 @@ window.SyncModule = {
               if (typeof this._loadedRev === 'number') this.cloudRev = this._loadedRev;
               if (serverRevIsNewer && (!syncedHash || serverHash !== syncedHash)) {
                   this.cloudConflict = true; this.cloudConflictDismissed = false;
-                  try { this.showToast('Local quantities safe hain. Cloud par bhi changes hain — sync conflict resolve karna hoga.', '⚠️'); } catch(e) {}
+                  try { this.showToast('Local quantities are safe. The cloud also has changes. Resolve the sync conflict.', '⚠️'); } catch(e) {}
               } else {
                   this.cloudConflict = false; this.cloudConflictDismissed = false;
                   console.info('Unsynced local change mila — reload par local jeeta, cloud push retry hoga');

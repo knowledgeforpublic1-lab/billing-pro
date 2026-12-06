@@ -43,7 +43,7 @@ function adminApp(extra = {}) {
 }
 test('admin refresh reads aggregated share data and keeps history and displayed report current', async () => {
     const a = adminApp();
-    a.dailyProgressRequest = async route => { assert.equal(route, 'data'); return { data: { contractors: [contractor], reports: [report(12)], issues: [] } }; };
+    a.dailyProgressRequest = async route => { assert.equal(route, 'data?fresh=1'); return { data: { contractors: [contractor], reports: [report(12)], issues: [] } }; };
     assert.equal(await a.syncDailyProgressCloudData(true), true);
     assert.equal(a.visible.quantities[15], 12);
     assert.equal(a.dailyProgressData.reports.length, 1);

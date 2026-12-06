@@ -25,7 +25,7 @@
                     Promise.resolve().then(task),
                     new Promise((_, reject) => {
                         timer = setTimeout(() => {
-                            reject(new Error('Server ka jawab nahi aaya. Entry save confirm nahi hui; dobara try karein.'));
+                            reject(new Error('The server did not respond. Saving is not confirmed. Please try again.'));
                             controller.abort();
                         }, 20000);
                     })
@@ -388,7 +388,7 @@
 
             whatsappShareUrl() {
                 const c = this.shareSelectedContractor || this.activeContractor || {};
-                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today's work date (IST)\nLink: ${this.currentShareUrl}`;
+                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today\'s work date (IST)\nLink: ${this.currentShareUrl}`;
                 return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
             },
 
@@ -669,7 +669,7 @@
                 try {
                     const response = await shareFetch('/api/dp-worker/locations?contractorId=' + encodeURIComponent(cid), { cache: 'no-store' });
                     const data = await response.json();
-                    if (!response.ok || !data.success) throw new Error(data.error || 'Locations load nahi hui.');
+                    if (!response.ok || !data.success) throw new Error(data.error || 'Unable to load locations.');
                     if (cid !== this.selectedContractorId) return;
                     const fetched = data.locations || [];
                     const map = new Map();
@@ -692,20 +692,20 @@
             },
             changeLocation(id) {
                 if (this.busy) return;
-                if (this.dirty && !confirm('Unsaved changes chhodkar location badlein?')) return;
+                if (this.dirty && !confirm('Discard unsaved changes and switch location?')) return;
                 this.selectedLocationId = id;
                 this.syncFiltersFromLocation(id);
             },
             async addLocation() {
                 if (this.busy) return;
-                if (this.dirty) return this.showToast('Location badalne se pehle pending entry save karein.', 'warning');
+                if (this.dirty) return this.showToast('Save the pending entry before switching location.', 'warning');
                 const name = String(this.newLocationName || '').trim();
-                if (!name) return this.showToast('Location name likhein.', 'warning');
+                if (!name) return this.showToast('Enter a location name.', 'warning');
                 this.busy = true;
                 try {
                     const response = await shareFetch('/api/dp-worker/locations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contractorId: this.selectedContractorId, name }) });
                     const data = await response.json();
-                    if (!response.ok || !data.success) throw new Error(data.error || 'Location save nahi hui.');
+                    if (!response.ok || !data.success) throw new Error(data.error || 'Unable to save the location.');
                     await this.loadLocations();
                     this.selectedLocationId = data.location.id; this.newLocationName = '';
                     this.loadReportForActiveDate();
@@ -753,10 +753,10 @@
 
             selectContractor(cid) {
                 if (!(this.contractors || []).some(c => c.id === cid)) return;
-                if (this.dirty) return this.showToast('Contractor badalne se pehle current entry save karein.', 'warning');
+                if (this.dirty) return this.showToast('Save the current entry before switching contractor.', 'warning');
                 if (this.busy) return;
                 requestContractor = cid;
-                if (this.dirty && !confirm('Unsaved changes chhodkar contractor badlein?')) return;
+                if (this.dirty && !confirm('Discard unsaved changes and switch contractor?')) return;
                 if (cid !== this.selectedContractorId) { this.selectedLocationId = ''; this.locations = []; this.dirty = false; }
                 this.selectedContractorId = cid;
                 this.contractorDropdownOpen = false;
@@ -929,7 +929,7 @@
                         this.contractors = this.contractors.filter(c => hasPerm(c.id));
                         this.reports = this.reports.filter(row => hasPerm(row.contractorId));
                         this.issues = this.issues.filter(row => hasPerm(row.contractorId));
-                        if (!this.contractors.length) throw new Error('Aapke login ke liye contractor available nahi hai. Admin se contact karein.');
+                        if (!this.contractors.length) throw new Error('No contractors are assigned to this login. Contact an administrator.');
                         if (this.contractors.length === 1 && !this.contractors.some(c => c.id === this.selectedContractorId)) {
                             this.selectedContractorId = this.contractors[0].id;
                         } else if (this.selectedContractorId && !this.contractors.some(c => c.id === this.selectedContractorId)) {
@@ -945,7 +945,7 @@
                         if (matched) {
                             this.selectedContractorId = matched.id;
                         } else {
-                            if (login && login.role !== 'admin') throw new Error('Is contractor ka link aapke login mein allowed nahi hai. Admin se sahi link lein.');
+                            if (login && login.role !== 'admin') throw new Error('This login cannot access the linked contractor. Ask an administrator for the correct link.');
                             const niceName = qCid.replace(/[-_]/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
                             const fallbackContractor = {
                                 id: qCid,
@@ -970,7 +970,7 @@
                     this.loadReportForActiveDate();
                 } catch (err) {
                     console.error('[DailyProgressStandalone] Init error:', err);
-                    this.showToast(err.message || 'Contractor data load nahi hua. Dobara try karein.', 'error');
+                    this.showToast(err.message || 'Unable to load contractor data. Please try again.', 'error');
                 } finally {
                     this.busy = false;
                 }
@@ -1188,7 +1188,7 @@
 
             onQuantityInput(itemId, val) {
                 if (!this.canEditCurrentDate) {
-                    this.showToast('Yeh entry locked hai. Koyi change karne ke liye pehle Admin se unlock karwayein.', 'warning');
+                    this.showToast('This entry is locked. Ask an administrator to unlock it before making changes.', 'warning');
                     return;
                 }
                 const num = Number(val);
@@ -1218,8 +1218,8 @@
                 const valid = /^\d{4}-\d{2}-\d{2}$/.test(next) && !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === next;
                 if (!valid || (next !== this.selectedDate && (this.busy || this.dirty))) {
                     if (field) field.value = field.type === 'text' ? this.displayDate : this.selectedDate;
-                    if (!valid) this.showToast('Valid date DD/MM/YY mein chunein.', 'warning');
-                    if (valid) this.showToast(this.busy ? 'Save/load poora hone dein, phir date badlein.' : 'Date badalne se pehle current entry save karein.', 'warning');
+                    if (!valid) this.showToast('Enter a valid date in DD/MM/YY format.', 'warning');
+                    if (valid) this.showToast(this.busy ? 'Wait for saving or loading to finish before changing the date.' : 'Save the current entry before changing the date.', 'warning');
                     return false;
                 }
                 this.selectedDate = next;
@@ -1307,8 +1307,8 @@
 
             async saveProgress() {
                 if (this.busy) return;
-                if (!this.selectedContractorId) return this.showToast('Pehle Contractor select karein.', 'warning');
-                if (!this.canEnterLocation) return this.showToast('Pehle location add ya select karein. Legacy entries admin hi change kar sakta hai.', 'warning');
+                if (!this.selectedContractorId) return this.showToast('Select a contractor first.', 'warning');
+                if (!this.canEnterLocation) return this.showToast('Add or select a location first. Only an administrator can edit legacy entries.', 'warning');
                 this._dataEpoch = (this._dataEpoch || 0) + 1;
                 this.busy = true;
                 this.saveStatus = 'saving';
@@ -1375,7 +1375,7 @@
                         });
                         const resJson = await res.json().catch(() => null);
                         if (!res.ok || !resJson || resJson.success !== true) {
-                            cloudError = resJson && resJson.error || 'Server par save confirm nahi hua. Dobara try karein.';
+                            cloudError = resJson && resJson.error || 'The server did not confirm the save. Please try again.';
                             if (res.status === 401 && window.DailyWorkerAuth) window.DailyWorkerAuth.expired();
                         } else {
                             if (resJson && resJson.success === true) {
@@ -1403,7 +1403,7 @@
                         if (index >= 0) this.reports[index] = { ...reportObj, version: this.version, pending: true };
                         this.dirty = true;
                         this.saveStatus = 'offline';
-                        this.showToast((localSaved ? 'Draft device par safe hai. ' : 'Device par bhi save nahi hua; page khula rakhein aur entries copy karein. ') + cloudError, 'warning');
+                        this.showToast((localSaved ? 'Your draft is saved on this device. ' : 'The device copy could not be saved. Keep this page open and copy your entries. ') + cloudError, 'warning');
                     }
                 } catch (err) {
                     this.showToast('Save failed: ' + err.message, 'error');
@@ -1413,9 +1413,9 @@
             },
 
             async unlockCurrentDate() {
-                if (!this.isAdmin) return this.showToast('Sirf Admin hi entry unlock kar sakta hai.', 'warning');
+                if (!this.isAdmin) return this.showToast('Only an administrator can unlock this entry.', 'warning');
                 const cName = this.activeContractor?.name || this.selectedContractorId;
-                if (!confirm(`Kya aap ${this.selectedDate} (${cName}) ki entry unlock karna chahte hain?`)) return;
+                if (!confirm(`Unlock the entry for ${cName} on ${this.selectedDate}?`)) return;
                 this.busy = true;
                 try {
                     const actC = this.activeContractor || {};
@@ -1472,7 +1472,7 @@
                     }
                     this.dirty = false;
 
-                    this.showToast(`✅ Entry unlocked for ${this.selectedDate}! Ab changes save kiye ja sakte hain.`, 'success');
+                    this.showToast(`✅ Entry unlocked for ${this.selectedDate}! Changes can now be saved.`, 'success');
                 } catch (err) {
                     this.showToast('Unlock error: ' + err.message, 'error');
                 } finally {
@@ -1487,7 +1487,7 @@
 
             getContractorWhatsappUrl(c) {
                 const url = this.getContractorShareUrl(c.id);
-                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today's work date (IST)\nLink: ${url}`;
+                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today\'s work date (IST)\nLink: ${url}`;
                 return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
             },
 
@@ -1506,7 +1506,7 @@
                     const select = () => { const field = this.$refs?.shareUrlInput; if (field) { field.focus(); field.select(); } };
                     if (typeof this.$nextTick === 'function') this.$nextTick(select); else select();
                 }
-                this.showToast(copied ? 'Share link copied.' : 'Link field se copy karein (Ctrl+C).', copied ? 'success' : 'info');
+                this.showToast(copied ? 'Share link copied.' : 'Copy the link from the field using Ctrl+C.', copied ? 'success' : 'info');
                 return copied;
             },
 
@@ -1531,7 +1531,7 @@
             openReport(date, locationId) {
                 const nextLocation = locationId === undefined || locationId === null ? this.selectedLocationId : locationId;
                 if (this.busy || (this.dirty && (date !== this.selectedDate || nextLocation !== this.selectedLocationId))) {
-                    this.showToast('History kholne se pehle current entry save karein.', 'warning');
+                    this.showToast('Save the current entry before opening history.', 'warning');
                     return;
                 }
                 if (date && !this.changeDate(date)) return;
@@ -1591,7 +1591,7 @@
                 if (!this.isAdmin) return;
                 const qty = Number(this.newIssueForm.quantity);
                 if (!this.newIssueForm.itemId || !(qty > 0)) {
-                    alert('Material aur valid quantity zaroori hai!');
+                    alert('Select a material and enter a valid quantity.');
                     return;
                 }
                 const issueObj = {
@@ -1634,11 +1634,11 @@
             materialQuantityIssue(item, quantities) {
                 const invalid = (item.quantityIds || [item.id]).filter(id => Number(quantities?.[id]) && item.quantityFactors?.[id] === null);
                 if (!invalid.length) return '';
-                return 'Saved: ' + invalid.map(id => `${quantities[id]} ${item.quantityUnits?.[id] || ''}`).join(', ') + ` — stock unit ${item.unit}. Admin se unit verify karayein; saved data safe hai.`;
+                return 'Saved: ' + invalid.map(id => `${quantities[id]} ${item.quantityUnits?.[id] || ''}`).join(', ') + ` — stock unit ${item.unit}. Ask an administrator to verify the unit. Saved data is preserved.`;
             },
             materialEntryIssue(item) {
                 return this.materialQuantityIssue(item, this.quantities) || (item.quantityFactors?.[item.id] === null
-                    ? `SAP ${item.code}: entry unit aur stock unit ${item.unit} admin se verify karayein.` : '');
+                    ? `SAP ${item.code}: entry unit aur stock unit ${item.unit} must be verified by an administrator.` : '');
             },
             getExportDayQty(itemId, date) {
                 const rep = this.getExportDayReport(date);
@@ -1739,7 +1739,7 @@
                             const script = document.createElement('script');
                             script.src = '/js/daily-progress.js?v=20261206_excel_fix';
                             script.onload = resolve;
-                            script.onerror = () => { window.dailyProgressExportLoader = null; reject(new Error('Excel exporter load nahi hua. Retry karein.')); };
+                            script.onerror = () => { window.dailyProgressExportLoader = null; reject(new Error('Unable to load the Excel exporter. Please try again.')); };
                             document.head.appendChild(script);
                         });
                         await window.dailyProgressExportLoader;

@@ -22,13 +22,13 @@
         });
         const result = await response.json();
         if (response.status === 401 && window.DailyWorkerAuth) window.DailyWorkerAuth.expired();
-        if (!response.ok || !result.success) throw Object.assign(new Error(result.error || 'Connection failed. Retry karein.'), { status: response.status });
+        if (!response.ok || !result.success) throw Object.assign(new Error(result.error || 'Connection failed. Please try again.'), { status: response.status });
         return result;
     }
     const pendingKey = () => 'daily-entry-pending:' + contractor.id + ':' + date + ':' + editor + (locationId ? ':' + locationId : '') + (window.DailyWorkerAuth && window.DailyWorkerAuth.user ? ':' + window.DailyWorkerAuth.user.id : '');
     function retain() {
         try { localStorage.setItem(pendingKey(), JSON.stringify({ draft, pending, edits })); }
-        catch { message('Device backup unavailable. Page band na karein; save retry karein.', true); }
+        catch { message('Device backup unavailable. Keep this page open and retry Save.', true); }
         $('copy').hidden = !dirty && !pending;
     }
     function controls() {
@@ -38,11 +38,11 @@
         $('take').hidden = !active || !state || state.state === 'final' || state.editable || state.occupied;
         $('retry').hidden = !active || (!dirty && !pending) || !!running || (!state?.editable && !pending);
         $('recover').hidden = !stagedRecovery || !editable;
-        if (!storageReady) message('Google Drive storage setup pending hai. Entry abhi save nahi ho sakti.', true);
-        else if (state?.state === 'final') message('Is date ki entry save aur lock ho chuki hai. Changes ke liye admin se reopen karwayein.');
-        else if (state?.occupied) message('Koi aur is contractor ki is date ki entry kar raha hai. Neeche saved draft dikh raha hai; aap edit nahi kar sakte.');
-        else if (state && !state.editable) message('Entry abhi read-only hai. Available hone par Start / resume entry dabayein.');
-        else if (state?.editable) message('Aap is date ke editor hain. Draft automatically save hoga; final Save ke baad entry lock hogi.');
+        if (!storageReady) message('Google Drive storage setup is pending. This entry cannot be saved yet.', true);
+        else if (state?.state === 'final') message('This date\'s entry is saved and locked. Ask an administrator to reopen it for changes.');
+        else if (state?.occupied) message('Another editor is working on this contractor and date. The saved draft below is read-only.');
+        else if (state && !state.editable) message('This entry is read-only. Select Start / resume entry when it becomes available.');
+        else if (state?.editable) message('You are editing this date. The draft saves automatically; Final Save locks the entry.');
         if (lastError) message(lastError, true);
         $('copy').hidden = !dirty && !pending && !stagedRecovery;
     }
@@ -122,7 +122,7 @@
         const oldDate = date;
         try {
             if ((dirty || pending) && state?.editable) await save(false);
-            if (dirty || pending) throw new Error('Pending changes pehle save ya download karein. Date abhi change nahi hui.');
+            if (dirty || pending) throw new Error('Save or download pending changes first. The date has not changed.');
             const next = await request('/report/' + newDate + '/claim', {});
             lastError = ''; date = newDate; state = next; draft = next.report || blank(); dirty = false; pending = null; edits = 0;
             try { stagedRecovery = JSON.parse(localStorage.getItem(pendingKey()) || 'null'); } catch { stagedRecovery = null; }
@@ -160,7 +160,7 @@
                 renderLocations(data.locations || []);
                 $('workspace').hidden = true; $('date').disabled = true; controls();
                 $('date').value = today;
-                message('Pehle work location add ya select karein, phir date ki entry karein.');
+                message('Add or select a work location before entering progress for this date.');
             } else { $('workspace').hidden = false; $('date').disabled = false; await open(data.today); }
             setInterval(() => { if (!document.hidden) poll(false); }, 30000);
             setInterval(() => { if (!document.hidden && Date.now() - lastActivity < 30000) poll(true); }, 30000);
@@ -176,18 +176,18 @@
         $('location').value = locationId;
     }
     async function selectLocation(id) {
-        if (dirty || pending || running || loading) { $('location').value = locationId; return message('Pending entry pehle save ya download karein.', true); }
+        if (dirty || pending || running || loading) { $('location').value = locationId; return message('Save or download the pending entry first.', true); }
         const wantedDate = $('date').value || today;
         locationId = id; date = ''; state = null; draft = blank();
         $('date').disabled = !id; $('workspace').hidden = !id;
         if (id) await open(wantedDate);
-        else message('Work location select karein.');
+        else message('Select a work location.');
     }
     if ($('location')) {
         $('location').addEventListener('change', event => selectLocation(event.target.value));
         $('location-add').onclick = async () => {
             try {
-                if (dirty || pending || running || loading) throw new Error('Pending entry pehle save karein.');
+                if (dirty || pending || running || loading) throw new Error('Save the pending entry first.');
                 const saved = await request('/locations', { name: $('location-name').value });
                 const list = await request('/locations');
                 renderLocations(list.locations); $('location').value = saved.location.id; $('location-name').value = '';
@@ -196,8 +196,8 @@
         };
     }
     if ($('export-excel')) $('export-excel').onclick = async () => {
-        if (!contractor || !locationId) return message('Pehle work location select karein.', true);
-        if (dirty || pending || running) return message('Pending entry pehle save karein, phir Excel download karein.', true);
+        if (!contractor || !locationId) return message('Select a work location first.', true);
+        if (dirty || pending || running) return message('Save the pending entry before downloading Excel.', true);
         const location = $('location')?.selectedOptions?.[0]?.textContent || contractor.feeder || '';
         await window.DailyProgressModule.downloadSharedExcel({
             contractor, locationId, locationName: location, feederName: location,
@@ -216,8 +216,8 @@
         if (!(dirty || pending)) return open(date);
         try {
             const next = await request('/report/' + date + '/claim', {});
-            if (!next.editable) throw new Error('Entry abhi doosre editor ke paas ya locked hai. Pending draft download kar sakte hain.');
-            if (next.version !== state.version) throw new Error('Newer saved draft available hai. Apni pending entry download karke report reload karein. Koi data overwrite nahi hua.');
+            if (!next.editable) throw new Error('This entry is locked or reserved by another editor. You can download your pending draft.');
+            if (next.version !== state.version) throw new Error('A newer saved draft is available. Download your pending entry and reload the report. No data was overwritten.');
             state = next; pending = null; lastError = ''; retain(); controls();
             await save(false);
         } catch (e) { lastError = e.message; controls(); }
@@ -225,7 +225,7 @@
     $('retry').onclick = () => save(false).catch(() => {});
     $('final').onclick = async () => {
         if (![...formInputs()].every(input => input.reportValidity())) return;
-        if (!confirm('Final save ke baad is date ki entry lock ho jayegi. Save karein?')) return;
+        if (!confirm('Final Save will lock this date\'s entry. Save now?')) return;
         try { await save(true); } catch {}
     };
     $('recover').onclick = () => {
@@ -241,7 +241,7 @@
     // A duplicated tab inherits sessionStorage. Web Locks prevents two tabs sharing one editor identity.
     function beginEntry() {
     if (navigator.locks) navigator.locks.request('daily-entry:' + token, { ifAvailable: true }, async lock => {
-        if (!lock) { message('Ye entry link isi browser ke doosre tab mein open hai. Wahi tab use karein.', true); return; }
+        if (!lock) { message('This entry link is open in another tab of this browser. Use that tab.', true); return; }
         await start(); await new Promise(() => {});
     });
     else { editor = crypto.randomUUID() + crypto.randomUUID(); start(); }

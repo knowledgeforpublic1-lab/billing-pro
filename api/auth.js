@@ -260,7 +260,7 @@ module.exports = function createAuth({ db, config, env = process.env, fetchImpl 
         sessionCache.clear();
         ownerEmailCache = null;
         await firebase('sendOobCode', { requestType: 'PASSWORD_RESET', email: await ownerEmail() });
-        res.json({ success: true, message: 'Password reset confirmation registered email par bhej diya gaya hai. Inbox/Spam check karein.' });
+        res.json({ success: true, message: 'Password reset confirmation was sent to the registered email. Check Inbox and Spam.' });
     }));
     const middleware = handler(async (req, res, next) => {
         if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin && !isAllowedOrigin(req)) {

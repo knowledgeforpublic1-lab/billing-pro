@@ -50,7 +50,7 @@ test('active uploads show progress, block resolution actions and confirm success
     assert.equal(f.requests.length, before, 'Cannot replace local data while its save is in flight');
     assert.equal(f.cache.get('billing_drive_dataset_stockMaster').pending, true);
     release(); await task;
-    assert.match(card.firstChild.textContent, /Update ho gaya/);
+    assert.match(card.firstChild.textContent, /successfully saved to the cloud/);
     assert.equal(f.cache.get('billing_drive_dataset_stockMaster').pending, false);
 });
 
@@ -62,7 +62,7 @@ test('failed uploads retain the actual error after reload without asking the use
         const card = f.document.body.children[0], buttons = card.querySelectorAll('button');
         assert.equal(f.cache.get('billing_drive_dataset_stockMaster').errorStatus, status);
         assert.match(card.firstChild.textContent, /New cloud revision exists/);
-        assert.match(card.firstChild.textContent, /Update nahi hua/);
+        assert.match(card.firstChild.textContent, /Update failed/);
         assert.equal(buttons.length, 0);
         f.setStatus(200); await f.api.resolve('stockMaster', 'retry');
         assert.equal(f.document.body.children.length, 0);
@@ -78,7 +78,7 @@ test('a newly uploaded file replaces a stale cloud base with its exact quantitie
     assert.equal(JSON.parse(posted.options.headers['x-billing-storage-versions'])[f.key].v, 3);
     assert.equal(JSON.parse(posted.options.body).data.qty, 10);
     assert.equal(f.cache.get('billing_drive_dataset_stockMaster').pending, false);
-    assert.match(f.document.body.children[0].firstChild.textContent, /Update ho gaya/);
+    assert.match(f.document.body.children[0].firstChild.textContent, /successfully saved to the cloud/);
 });
 
 test('a cloud change during an explicit upload is rebased automatically without adding or merging quantities', async () => {
@@ -103,7 +103,7 @@ test('a persistent revision conflict stops after three attempts and reports fail
     assert.equal(f.requests.filter(row => row.options.method === 'POST').length, 3);
     assert.equal(f.cache.get('billing_drive_dataset_stockMaster').data.qty, 10);
     assert.equal(f.cache.get('billing_drive_dataset_stockMaster').pending, true);
-    assert.match(f.document.body.children[0].firstChild.textContent, /Update nahi hua/);
+    assert.match(f.document.body.children[0].firstChild.textContent, /Update failed/);
 });
 test('pending stock survives refresh without fetching a newer base; retry keeps its original version', async () => {
     const f = fixture(); f.setStatus(409);

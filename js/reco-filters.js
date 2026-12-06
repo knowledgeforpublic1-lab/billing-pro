@@ -132,7 +132,7 @@ window.RecoFilterModule = {
     applyRecoColumnFilter() {
         const draft = this.recoFilterDraft;
         if (draft.operator && (String(draft.number).replace(/,/g, '').trim() === '' || !Number.isFinite(Number(String(draft.number).replace(/,/g, ''))))) {
-            this.showToast('Number filter ke liye valid quantity enter karein', '⚠️');
+            this.showToast('Enter a valid quantity for the number filter.', '⚠️');
             return;
         }
         const all = this.getRecoFilterOptions(this.recoFilterActiveKey);

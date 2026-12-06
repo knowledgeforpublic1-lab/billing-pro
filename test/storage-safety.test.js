@@ -44,7 +44,7 @@ async function main() {
     context.window.BillingStorage={setItem:async()=>({saved:false})};
     local.saveToStorage();await local._localSavePromise;
     assert.equal(local.localSaveFailed,true);
-    assert.match(warning,/Local save FAIL/);
+    assert.match(warning,/Local save failed/i);
     context.window.BillingStorage={setItem:async()=>({saved:true})};
     local.saveToStorage();await local._localSavePromise;
     assert.equal(local.localSaveFailed,false,'A confirmed later local save clears the failure warning');

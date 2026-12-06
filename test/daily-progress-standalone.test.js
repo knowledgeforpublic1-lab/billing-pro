@@ -62,7 +62,7 @@ test('day-first date entry selects December 5 and rejects invalid days without l
     assert.equal(app.quantities[15], 7);
 });
 
-test('historical SET/NO mismatch cannot blank Parth date entry or overwrite the saved unit', () => {
+test('stock unit is authoritative while historical quantities are preserved without warnings', () => {
     const context = { window: {} };
     vm.runInNewContext(fs.readFileSync('js/daily-progress.js', 'utf8'), context);
     const { app, options } = sharePage(() => {}, { window: {
@@ -76,12 +76,14 @@ test('historical SET/NO mismatch cannot blank Parth date entry or overwrite the 
     app.changeDate('2026-12-05'); options.watch.selectedDate.call(app);
     const item = app.stockItems[0];
     assert.equal(app.canEditCurrentDate, true);
-    assert.equal(app.materialQuantity(item, app.quantities), null);
-    assert.match(app.materialUnitIssues[0].message, /2 SET.*stock unit NO/);
-    assert.equal(app.getItemStock(item).totalConsumed, null, 'Unknown consumption must not become zero');
-    assert.equal(app.getItemStock(item).balance, null, 'Unknown balance must not look available');
+    assert.equal(item.unit, 'NO');
+    assert.equal(app.materialQuantity(item, app.quantities), 2);
+    assert.equal(app.materialUnitIssues.length, 0);
+    assert.equal(app.getItemStock(item).totalConsumed, 2);
+    assert.equal(app.getItemStock(item).balance, 8);
     app.onQuantityInput(item.id, 9);
-    assert.equal(app.quantities[15], 2, 'Conflicting unit cannot overwrite the original saved value');
+    assert.equal(app.quantities[16], 9, 'Explicit edits use the stock-unit ID');
+    app.dirty = false;
     app.changeDate('2026-12-06'); options.watch.selectedDate.call(app);
     assert.equal(app.materialQuantity(item, app.quantities), 0);
     app.onQuantityInput(item.id, 3);
@@ -89,7 +91,7 @@ test('historical SET/NO mismatch cannot blank Parth date entry or overwrite the 
     assert.equal(app.materialQuantity(item, app.quantities), 3, 'New quantities still render after being saved');
     assert.equal(app.reports[0].quantities[15], 2);
     assert.equal(app.getItemStock(item, '2026-12-04').totalConsumed, 0, 'Export date cutoff excludes later conflicts');
-    assert.throws(() => context.window.DailyProgressModule.getDailyProgressMaterialQuantity(item, { 15: 2 }), /conversion verify/, 'Strict Excel conversion still rejects unverified unit arithmetic');
+    assert.equal(context.window.DailyProgressModule.getDailyProgressMaterialQuantity(item, { 15: 2 }), 2);
 });
 
 test('saved legacy reports without lock metadata do not crash the date picker', () => {

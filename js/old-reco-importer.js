@@ -872,7 +872,7 @@ window.OldRecoImporterModule = {
         if (typeof this.$forceUpdate === 'function') this.$forceUpdate();
 
         if (typeof this.showToast === 'function') {
-            this.showToast(`Column "${targetName}" delete ho gaya`, '🗑️');
+            this.showToast(`Column "${targetName}" was deleted.`, '🗑️');
         }
     },
 
@@ -899,7 +899,7 @@ window.OldRecoImporterModule = {
         this.persistRecoColumnsConfig();
         if (typeof this.$forceUpdate === 'function') this.$forceUpdate();
         if (typeof this.showToast === 'function') {
-            this.showToast(`"${colName}" calculation column ban gaya`, '🧮');
+            this.showToast(`"${colName}" is now a calculation column.`, '🧮');
         }
     },
 
@@ -909,21 +909,21 @@ window.OldRecoImporterModule = {
             name = this.newRecoColumnInput;
         }
         if (!name && typeof prompt === 'function') {
-            name = prompt('Naye Column ka naam likhein (e.g. BILL 2 RECO, STORE QTY, SCRAP):');
+            name = prompt('Enter a new column name (for example BILL 2 RECO, STORE QTY, SCRAP):');
         }
         name = String(name || '').trim();
         if (!name) return;
 
         const reco = this.ensureContractorColumnsConfig();
         if (!reco) {
-            if (typeof this.showToast === 'function') this.showToast('Kripya pehle ek contractor select karein', 'Alert');
+            if (typeof this.showToast === 'function') this.showToast('Select a contractor first.', 'Alert');
             return;
         }
         if (!Array.isArray(reco.columnsConfig)) reco.columnsConfig = [];
         if (!Array.isArray(reco.customColumns)) reco.customColumns = [];
 
         if (reco.columnsConfig.some(c => c.name.toLowerCase() === name.toLowerCase())) {
-            if (typeof this.showToast === 'function') this.showToast(`Column "${name}" pehle se maujood hai!`, 'Alert');
+            if (typeof this.showToast === 'function') this.showToast(`Column "${name}" already exists.`, 'Alert');
             return;
         }
         const isFirst = reco.columnsConfig.length === 0;
@@ -936,7 +936,7 @@ window.OldRecoImporterModule = {
         if (typeof this.recoRevision !== 'undefined') this.recoRevision++;
         this.persistRecoColumnsConfig();
         if (typeof this.$forceUpdate === 'function') this.$forceUpdate();
-        if (typeof this.showToast === 'function') this.showToast(`Column "${name}" add ho gaya!`, 'Check');
+        if (typeof this.showToast === 'function') this.showToast(`Column "${name}" was added.`, 'Check');
     },
 
     // ─── EXCEL FORMULA & CELL LINKING ENGINE ───────────────────────────

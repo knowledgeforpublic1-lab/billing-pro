@@ -22,10 +22,10 @@ module.exports = function locations({ db }) {
             return [...custom, ...defaults].sort((a, b) => a.name.localeCompare(b.name));
         },
         async get(cid, id) {
-            if (!/^loc_[a-f0-9]{24}$/.test(id || '')) fail(400, 'Valid location select karein.');
+            if (!/^loc_[a-f0-9]{24}$/.test(id || '')) fail(400, 'Select a valid location.');
             const value = await db.atomicDailyRecord(prefix(cid) + id, old => ({ result: old }));
             if (value) {
-                if (value.contractorId !== cid) fail(404, 'Location is contractor ki nahi hai. Sahi location select karein.');
+                if (value.contractorId !== cid) fail(404, 'This location does not belong to the contractor. Select the correct location.');
                 return value;
             }
             const def = defaultFeeders.get(id);
@@ -41,7 +41,7 @@ module.exports = function locations({ db }) {
                     isDefault: true
                 };
             }
-            fail(404, 'Location is contractor ki nahi hai. Sahi location select karein.');
+            fail(404, 'This location does not belong to the contractor. Select the correct location.');
         },
         async create(cid, rawName, actor) {
             if (typeof cid !== 'string' || !cid || cid.length > 150) fail(400, 'Contractor required.');

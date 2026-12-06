@@ -2792,7 +2792,7 @@ it('User Chip Login & 5-Minute Inactivity Auto-Lock: auto-saves progress and res
             appState.saveToStorage();
             await appState.flushPendingSync();
             appState.isAdminUnlocked = false;
-            appState.showToast('5 minute inactivity: Kaam save karke session logout ho gaya hai.');
+            appState.showToast('5 minutes of inactivity: your work was saved and the session was signed out.');
         }
     };
 
@@ -2804,7 +2804,7 @@ it('User Chip Login & 5-Minute Inactivity Auto-Lock: auto-saves progress and res
     assert.strictEqual(savedToStorage, true, 'Inactivity must auto-save to storage');
     assert.strictEqual(flushedSync, true, 'Inactivity must flush cloud sync');
     assert.strictEqual(appState.isAdminUnlocked, false, 'Inactivity must lock the session');
-    assert.ok(toastMessage.includes('5 minute inactivity'), 'Toast must notify user of auto-save and lock');
+    assert.ok(toastMessage.includes('5 minutes of inactivity'), 'Toast must notify user of auto-save and lock');
 
     // 4. Verify state persistence (No reset of view, activity, or bill)
     assert.strictEqual(appState.currentView, 'detail', 'Current view must remain intact');

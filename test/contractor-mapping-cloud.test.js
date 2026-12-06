@@ -128,7 +128,7 @@ test('manual Cloud Save cannot claim success when SAP mapping was rejected', asy
     vm.runInNewContext(fs.readFileSync('js/sync.js', 'utf8'), context);
     const saved = await context.window.SyncModule.performCloudSync.call(app, { manual: true });
     assert.equal(saved, false); assert.equal(app.syncStatus, 'error');
-    assert.match(app.mappingCloudError, /Login session expire/);
+    assert.match(app.mappingCloudError, /session has expired/);
 });
 
 test('refresh restores newer cached SAP mappings before capturing an older bill catalogue', () => {

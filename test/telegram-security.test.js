@@ -1,0 +1,8 @@
+const test=require('node:test'),assert=require('node:assert/strict');const fixture=require('./helpers/daily-entry-fixture');
+test('Telegram webhook rejects missing secret and unapproved chats before reading private progress',async()=>{
+ process.env.NODE_ENV='test';process.env.TELEGRAM_WEBHOOK_SECRET='test-webhook-secret';process.env.TELEGRAM_ALLOWED_CHAT_IDS='123';
+ const f=fixture();const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());f.configs.set('dailyProgressData',{data:{contractors:[{id:'audit-only',name:'AUDIT_TEAM'}],reports:[{contractorId:'audit-only',contractorName:'AUDIT_TEAM',date,manpower:{leader:7}}],issues:[]}});
+ const server=f.app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const origin='http://127.0.0.1:'+server.address().port;
+ async function post(secret,chat=123){return fetch(origin+'/api/telegram/webhook',{method:'POST',headers:{'Content-Type':'application/json',...(secret?{'X-Telegram-Bot-Api-Secret-Token':secret}:{})},body:JSON.stringify({message:{chat:{id:chat},text:'/today'}})})}
+ try{assert.equal((await post()).status,401);assert.equal((await post('wrong')).status,401);assert.equal((await post('test-webhook-secret',999)).status,403);const r=await post('test-webhook-secret');assert.equal(r.status,200);const data=await r.json();assert.match(data.text,/AUDIT_TEAM/);assert.match(data.text,/7 Workers/);assert.equal((await fetch(origin+'/api/telegram/setup-webhook')).status,401);}finally{await new Promise(r=>server.close(r));delete process.env.TELEGRAM_WEBHOOK_SECRET;delete process.env.TELEGRAM_ALLOWED_CHAT_IDS;}
+});

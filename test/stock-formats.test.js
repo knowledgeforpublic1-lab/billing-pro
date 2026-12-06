@@ -58,7 +58,7 @@ test('CSV in the full SAP layout uses saved mapping and retains date strings; mi
     assert.equal(parsed.byContractorNorm.teama.materials['00100'].netIssue, 7);
     assert.deepEqual(parsed.byContractorNorm.teama.materials['00100'].txns, [['2026-11-01', 10, 0], ['2026-11-10', 0, 3]]);
     delete global.MasterSapCodeMapping;
-    await assert.rejects(importer.parseStockFile(file('Stock.csv', bytes)), /SAP mapping nahi mili/);
+    await assert.rejects(importer.parseStockFile(file('Stock.csv', bytes)), /SAP mapping not found/);
 });
 
 test('CSV supports quoted thousands, semicolon-separated exports and reordered columns using saved work-order mapping', async () => {
@@ -86,7 +86,7 @@ test('ZIP preserves an XLSB workbook and supports a separate stock CSV plus SAP 
 test('ZIP rejects corrupt archives, oversized expansion and ambiguous stock files without silently choosing one', async () => {
     await assert.rejects(importer.parseStockFile(file('Stock.zip', Buffer.from('not a zip'))), /Invalid ZIP/);
     const ambiguous = new JSZip().file('first.csv', 'Material,Issue\n100,5').file('second.csv', 'Material,Issue\n100,10');
-    await assert.rejects(importer.parseStockFile(file('Stock.zip', await ambiguous.generateAsync({ type: 'nodebuffer' }))), /ek stock CSV/);
+    await assert.rejects(importer.parseStockFile(file('Stock.zip', await ambiguous.generateAsync({ type: 'nodebuffer' }))), /one stock CSV/);
     const bytes = await new JSZip().file('Stock.csv', 'Material,Issue\n100,5').generateAsync({ type: 'nodebuffer' });
     const entry = bytes.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
     bytes.writeUInt32LE(129 * 1024 * 1024, entry + 24);

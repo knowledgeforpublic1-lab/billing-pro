@@ -20,7 +20,7 @@ module.exports = function createService({ db, drive, now = Date.now, items = [],
         if (!/^[\w-]{32,128}$/.test(editor || '')) fail(400, 'Valid editor session required');
         return hash(editor);
     }
-    function assertDate(date) { if (!dateValid(date) || date < '2020-01-01' || date > '2100-12-31') fail(400, 'Valid work date select karein.'); }
+    function assertDate(date) { if (!dateValid(date) || date < '2020-01-01' || date > '2100-12-31') fail(400, 'Select a valid work date.'); }
     function cleanReport(payload) {
         if (!payload || typeof payload !== 'object') fail(400, 'Report required');
         const quantities = {};
@@ -42,11 +42,11 @@ module.exports = function createService({ db, drive, now = Date.now, items = [],
     }
     async function contractor(cid) { return read(linkKey(cid)); }
     async function authorize(token) {
-        if (!/^[a-f0-9]{64}$/.test(token || '')) fail(401, 'Entry link invalid hai. Admin se naya link lein.');
+        if (!/^[a-f0-9]{64}$/.test(token || '')) fail(401, 'Invalid entry link. Ask an administrator for a new link.');
         const lookup = await read('token_' + hash(token));
         const c = lookup && await contractor(lookup.contractorId);
-        if (!c || c.disabled || c.tokenHash !== hash(token)) fail(401, 'Entry link disabled ya invalid hai.');
-        if (c.expiresAt && c.expiresAt <= now()) fail(401, 'Entry link expire ho chuka hai. Admin se naya link lein.');
+        if (!c || c.disabled || c.tokenHash !== hash(token)) fail(401, 'This entry link is disabled or invalid.');
+        if (c.expiresAt && c.expiresAt <= now()) fail(401, 'This entry link has expired. Ask an administrator for a new link.');
         return c;
     }
     async function access(cid, date, editor, mode = 'read', locationId = '') {
@@ -115,11 +115,11 @@ module.exports = function createService({ db, drive, now = Date.now, items = [],
         const reserved = await db.atomicDailyRecord(key, old => {
             const r = clone(old || initial(cid, date));
             if (r.lastRequestId === body.requestId && r.lastOwner === who && r.lastDigest === digest) return { result: { already: true, version: r.version, state: r.state, savedAt: r.savedAt, savedBy: r.savedBy } };
-            if (r.state === 'final') fail(423, 'Entry save ho chuki hai. Admin se reopen karwayein.');
-            if (r.version >= 500) fail(400, 'Max revision limit reached for this daily report. Admin se contact karein.');
-            if (r.owner !== who || r.leaseUntil <= now() || r.epoch !== body.epoch) fail(409, 'Editing reservation expire ya change ho gayi. Draft copy safe rakhein aur reload karein.');
-            if (r.version !== body.version) fail(409, 'Newer draft available hai. Reload karein.');
-            if (r.operation?.until > now()) fail(409, 'Save chal raha hai. Thodi der baad retry karein.');
+            if (r.state === 'final') fail(423, 'This entry is saved. Ask an administrator to reopen it.');
+            if (r.version >= 500) fail(400, 'The maximum revision limit has been reached. Contact an administrator.');
+            if (r.owner !== who || r.leaseUntil <= now() || r.epoch !== body.epoch) fail(409, 'Your editing reservation expired or changed. Retain your draft and reload.');
+            if (r.version !== body.version) fail(409, 'A newer draft is available. Reload the report.');
+            if (r.operation?.until > now()) fail(409, 'Saving is in progress. Retry shortly.');
             r.operation = { id: operationId, until: now() + 90000 };
             r.leaseUntil = now() + LEASE;
             return { value: r, result: { version: r.version + 1 } };
@@ -220,7 +220,7 @@ module.exports = function createService({ db, drive, now = Date.now, items = [],
             if (!['delete', 'reset'].includes(action)) fail(400, 'Invalid report action.');
             return db.atomicDailyRecord(recordKey(cid, date, locationId), old => {
                 const r = clone(old || initial(cid, date));
-                if (r.operation?.until > now()) fail(409, 'Save chal raha hai. Thodi der baad retry karein.');
+                if (r.operation?.until > now()) fail(409, 'Saving is in progress. Retry shortly.');
                 r.version = Math.max(r.version || 0, previous?.version || 0) + 1;
                 r.epoch++; r.leaseUntil = 0; r.state = 'open'; r.deleted = action === 'delete';
                 r.managed = true;

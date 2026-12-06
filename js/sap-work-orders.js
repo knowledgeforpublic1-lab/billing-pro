@@ -20,11 +20,11 @@ window.SapWorkOrdersModule = {
         const name = String(this.newSapWoForm.contractorName || '').trim();
         const vendor = String(this.newSapWoForm.vendorCode || '').trim();
         if (!dh) {
-            alert('Document Header / Work Order No zaroori hai!');
+            alert('Enter a document header or work order number.');
             return;
         }
         if (!name) {
-            alert('Contractor Name zaroori hai!');
+            alert('Enter a contractor name.');
             return;
         }
         const groupKey = window.StockImporterModule ? window.StockImporterModule.normContractorName(name) : name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -101,7 +101,7 @@ window.SapWorkOrdersModule = {
         const name = String(this.sapWoEditForm.contractorName || '').trim();
         const vendor = String(this.sapWoEditForm.vendorCode || '').trim();
         if (!dh || !name) {
-            alert('WO No aur Contractor Name dono zaroori hain!');
+            alert('Work order number and contractor name are required.');
             return;
         }
         const groupKey = window.StockImporterModule ? window.StockImporterModule.normContractorName(name) : name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -140,7 +140,7 @@ window.SapWorkOrdersModule = {
     },
 
     deleteSapWorkOrder(docHeader) {
-        if (!confirm('Kya aap sach me Work Order ' + docHeader + ' ki mapping hatana chahte hain?')) return;
+        if (!confirm('Remove the mapping for Work Order ' + docHeader + '?')) return;
         if (!this.customSapWorkOrders) this.customSapWorkOrders = {};
         this.customSapWorkOrders[docHeader] = { deleted: true };
         if (window.MasterSapCodeMapping && window.MasterSapCodeMapping.byDocHeader) {
@@ -154,7 +154,7 @@ window.SapWorkOrdersModule = {
     },
 
     resetSapWorkOrdersToDefault() {
-        if (!confirm('Kya aap sabhi custom SAP Work Order updates reset karke official default master restore karna chahte hain?')) return;
+        if (!confirm('Reset all custom SAP Work Order updates and restore the official default master?')) return;
         this.customSapWorkOrders = {};
         try {
             localStorage.removeItem('lk_billing_custom_sap_wo_mapping_v1');

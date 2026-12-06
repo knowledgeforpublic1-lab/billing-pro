@@ -74,7 +74,7 @@ test('public editor autosaves, second viewer is read-only, final response-loss r
     const second = await page(api);
     assert.equal(second.materialInput().disabled, true);
     assert.equal(second.materialInput().value, 7);
-    assert.match(second.nodes.get('message').textContent, /Koi aur/);
+    assert.match(second.nodes.get('message').textContent, /Another editor/);
     await first.nodes.get('final').onclick(); await settle();
     assert.equal(files.size, 2, 'Final reached Drive even though response was lost');
     assert.equal(first.nodes.get('retry').hidden, false);

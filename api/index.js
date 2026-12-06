@@ -50,14 +50,14 @@ const apiLimiter = rateLimit({
     max: 300,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, error: 'Too many requests, thoda ruk kar retry karo' }
+    message: { success: false, error: 'Too many requests. Wait briefly and try again.' }
 });
 const writeLimiter = rateLimit({
     windowMs: 60 * 1000,
     max: 30,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, error: 'Too many saves, 1 min ruk kar retry karo' }
+    message: { success: false, error: 'Too many saves. Wait one minute and try again.' }
 });
 const dailyProgress = require('./daily-progress-routes')({ db, auth, workers });
 if (db.storageContext) app.use(require('./storage-http')({ db, auth, workers, dailyProgress }));
@@ -111,11 +111,12 @@ app.use(['/api', '/js/data'], (req, res, next) => {
 app.use('/api/dp-admin', dailyProgress.adminRouter);
 
 const telegram = require('./telegram');
+const telegramContext = { db, dailyProgressService: dailyProgress.service, readDailyProgressData: () => dailyProgress.readData(true) };
 
 const https = require('https');
 
 app.get('/api/telegram/diag', async (req, res) => {
-    const token = req.query.token || telegram.BOT_TOKEN;
+    const token = telegram.BOT_TOKEN;
     const url = `https://api.telegram.org/bot${token}/getMe`;
     
     const startTime = Date.now();
@@ -153,7 +154,7 @@ app.get('/api/telegram/diag', async (req, res) => {
 
 // Telegram Webhook receiver (for /today, /pending, /help commands from Telegram chat)
 app.get('/api/telegram/info', async (req, res) => {
-    const token = req.query.token || telegram.BOT_TOKEN;
+    const token = telegram.BOT_TOKEN;
     try {
         const tr = await fetch(`https://api.telegram.org/bot${token}/getMe`, {
             headers: { 'User-Agent': 'Mozilla/5.0 (compatible; BillingProBot/1.0)' },
@@ -174,6 +175,11 @@ app.get('/api/telegram/last-update', (req, res) => {
 });
 
 app.all('/api/telegram/webhook', async (req, res) => {
+    if (!['GET', 'HEAD', 'POST'].includes(req.method)) return res.status(405).json({ ok: false });
+    if (req.method === 'POST') {
+        if (!telegram.verifyWebhook(req.get('X-Telegram-Bot-Api-Secret-Token'))) return res.status(401).json({ ok: false });
+        if (req.body?.message?.chat && !telegram.authorizedChat(req.body.message.chat.id)) return res.status(403).json({ ok: false });
+    }
     lastWebhookTime = new Date().toISOString();
     const msg = req.body && req.body.message;
     lastWebhookUpdate = {
@@ -187,7 +193,7 @@ app.all('/api/telegram/webhook', async (req, res) => {
         return res.status(200).json({ ok: true, message: 'Telegram Webhook is ready and active' });
     }
     try {
-        const reply = await telegram.handleWebhookUpdate(req.body, { db, dailyProgressService: dailyProgress.service });
+        const reply = await telegram.handleWebhookUpdate(req.body, telegramContext);
         if (reply && reply.method) {
             return res.json(reply);
         }
@@ -200,7 +206,7 @@ app.all('/api/telegram/webhook', async (req, res) => {
 
 // Test Telegram notification directly
 app.get('/api/telegram/test', async (req, res) => {
-    const text = req.query.text || `🔔 <b>BillingPro RDSS Bot Test!</b>\n\nTelegram notification connection 100% active hai! ⚡\nChat ID: <code>${req.query.chat_id || telegram.DEFAULT_CHAT_ID}</code>\nTime: ${new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}`;
+    const text = req.query.text || `🔔 <b>BillingPro RDSS Bot Test!</b>\n\nTelegram notification connection is active. ⚡\nChat ID: <code>${req.query.chat_id || telegram.DEFAULT_CHAT_ID}</code>\nTime: ${new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })}`;
     const targetChat = req.query.chat_id || telegram.DEFAULT_CHAT_ID;
     const result = await telegram.sendMessage(text, { chatId: targetChat });
     res.json(result);
@@ -210,7 +216,7 @@ app.get('/api/telegram/test', async (req, res) => {
 app.get('/api/telegram/send-summary', async (req, res) => {
     try {
         const todayStr = req.query.date || new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })).toISOString().slice(0, 10);
-        const summary = await telegram.buildDailySummary(todayStr, { db, dailyProgressService: dailyProgress.service });
+        const summary = await telegram.buildDailySummary(todayStr, telegramContext);
         const result = await telegram.sendMessage(summary, { chatId: req.query.chat_id || telegram.DEFAULT_CHAT_ID });
         res.json(result);
     } catch (err) {
@@ -219,13 +225,15 @@ app.get('/api/telegram/send-summary', async (req, res) => {
 });
 
 // Webhook setup helper (registers https://billing-pro-dusky.vercel.app/api/telegram/webhook)
-app.get('/api/telegram/setup-webhook', async (req, res) => {
-    const host = req.get('host') || 'billing-pro-dusky.vercel.app';
-    const proto = req.get('x-forwarded-proto') || 'https';
-    const webhookUrl = `${proto}://${host}/api/telegram/webhook`;
-    const token = req.query.token || telegram.BOT_TOKEN;
+app.get('/api/telegram/setup-webhook', auth.requireAdmin, async (req, res) => {
+    const base = process.env.BILLING_PUBLIC_URL;
+    if (!base || !base.startsWith('https://') || !process.env.TELEGRAM_WEBHOOK_SECRET) return res.status(503).json({ success: false, error: 'Configure the public HTTPS URL and Telegram webhook secret.' });
+    const webhookUrl = new URL('/api/telegram/webhook', base).href;
+    const token = telegram.BOT_TOKEN;
     try {
-        const tr = await fetch(`https://api.telegram.org/bot${token}/setWebhook?url=${encodeURIComponent(webhookUrl)}&drop_pending_updates=true`, {
+        const tr = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+            method: 'POST',
+            body: new URLSearchParams({ url: webhookUrl, secret_token: process.env.TELEGRAM_WEBHOOK_SECRET }),
             headers: { 'User-Agent': 'Mozilla/5.0 (compatible; BillingProBot/1.0)' },
             signal: AbortSignal.timeout(20000)
         });
@@ -361,6 +369,7 @@ app.get('/api/health', async (req, res) => {
         }
         res.json({
             ok: connected,
+            release: process.env.BILLING_RELEASE || 'development',
             provider: provider || 'none',
             readyState: connected ? 'connected' : 'disconnected',
             hasFirebaseEnv: Boolean(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_PROJECT_ID),
@@ -505,7 +514,7 @@ app.post('/api/billing', requireApiKey, writeLimiter, async (req, res) => {
             log.warn('POST', 'Empty data overwrite blocked');
             return res.status(409).json({
                 success: false,
-                error: 'Empty data overwrite blocked — cloud me tumhara purana data safe hai. Pehle Refresh karo.',
+                error: 'Empty overwrite blocked. Your previous cloud data is safe. Refresh first.',
                 data: existing.stateData,
                 updatedAt: existing.updatedAt,
                 rev: curRev
@@ -544,7 +553,7 @@ app.post('/api/billing', requireApiKey, writeLimiter, async (req, res) => {
             return res.status(409).json({
                 success: false,
                 conflict: true,
-                error: 'Conflict: dusre PC/tab ne is beech naya save kiya hai. Pehle Refresh karo, phir apna change dobara karo.',
+                error: 'Conflict: another device or tab saved a newer copy. Refresh, then apply your changes again.',
                 data: existing.stateData,
                 updatedAt: existing.updatedAt,
                 rev: curRev
@@ -640,7 +649,7 @@ app.post('/api/billing', requireApiKey, writeLimiter, async (req, res) => {
             return res.status(409).json({
                 success: false,
                 conflict: true,
-                error: 'Conflict: dusre PC/tab ne is beech naya save kiya hai. Pehle Refresh karo, phir apna change dobara karo.',
+                error: 'Conflict: another device or tab saved a newer copy. Refresh, then apply your changes again.',
                 data: err.currentData?.stateData || err.currentData,
                 updatedAt: err.currentData?.updatedAt,
                 rev: err.currentData?.rev
@@ -702,7 +711,7 @@ app.post('/api/reconciliation', requireApiKey, writeLimiter, async (req, res) =>
             log.warn('POST-RECON', 'Empty reconciliation overwrite blocked');
             return res.status(409).json({
                 success: false,
-                error: 'Empty data overwrite blocked — cloud me purana data safe hai',
+                error: 'Empty overwrite blocked. Previous cloud data is safe.',
                 data: existing.stateData,
                 updatedAt: existing.updatedAt,
                 rev: existing.rev || 0
@@ -745,17 +754,17 @@ function sanitizeGasUrl(url) {
 
 function validateGasUrl(webhookUrl) {
     if (!webhookUrl || typeof webhookUrl !== 'string') {
-        return 'Google Drive Webhook URL missing hai — Settings me Apps Script Webhook URL lagayein';
+        return 'Google Drive webhook URL missing. Configure the Apps Script webhook URL in Settings.';
     }
     const trimmed = webhookUrl.trim().replace(/^["']|["']$/g, '');
     if (trimmed.includes('drive.google.com')) {
-        return 'Aapne Google Drive folder ka link dala hai (drive.google.com). Auto-save ke liye Apps Script Web App ka /exec URL chahiye (https://script.google.com/macros/s/.../exec).';
+        return 'This is a Drive folder link. Auto-save requires a deployed Apps Script Web App /exec URL (https://script.google.com/macros/s/.../exec).';
     }
     if (trimmed.includes('/edit')) {
-        return 'Aapne Apps Script Editor ka link dala hai (.../edit). Deploy > New deployment > Web app karke "/exec" wala URL copy karein.';
+        return 'This is a Script Editor link. Select Deploy > New deployment > Web app and copy the /exec URL.';
     }
     if (trimmed.endsWith('/dev')) {
-        return 'Aapne testing (/dev) link dala hai. New deployment > Web app karke production "/exec" wala link lagayein.';
+        return 'This is a test /dev link. Deploy a production Web App and enter its /exec URL.';
     }
     if (!trimmed.startsWith('https://script.google.com/')) {
         return 'Invalid webhook URL — URL https://script.google.com/macros/s/.../exec format me hona chahiye.';
@@ -797,7 +806,7 @@ app.get('/api/gdrive-ping', requireApiKey, async (req, res) => {
         log.warn(ctx, `GAS ping failed (${gasResponse.status}): ${text.substring(0, 200)}`);
         res.status(502).json({
             success: false,
-            error: `Apps Script deployment theek nahi (HTTP ${gasResponse.status}) — New deployment → Web app → "Anyone" banao aur /exec URL use karo`,
+            error: `Apps Script deployment failed (HTTP ${gasResponse.status}). Check its access settings and use the deployed /exec URL.`,
             gas
         });
     } catch (err) {
@@ -935,7 +944,7 @@ app.post('/api/gdrive-upload', requireApiKey, express.json({ limit: '15mb' }), a
             log.warn(ctx, `Payload too big: ${Math.round(fileData.length / 1024)}KB base64`);
             return res.status(413).json({
                 success: false,
-                error: `File bahut bada hai (${(fileData.length / (1024 * 1024)).toFixed(1)}MB base64, limit 4.2MB) — bill workbook chhota karo ya file seedha download karke manually Drive me daalo`
+                error: `File too large (${(fileData.length / (1024 * 1024)).toFixed(1)}MB base64; limit 4.2MB). Reduce the workbook size or download it and upload it to Drive manually.`
             });
         }
 
@@ -1040,7 +1049,7 @@ app.get('/api/daily-progress/data', async (req, res) => {
         }
         res.json({ success: true, data });
     } catch (e) {
-        res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Entry data unavailable. Retry karein.' });
+        res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Entry data unavailable. Please try again.' });
     }
 });
 app.get('/api/daily-progress/export-data', async (req, res) => {
@@ -1065,7 +1074,7 @@ app.get('/api/daily-progress/export-data', async (req, res) => {
         }
         res.json({ success: true, ...result });
     } catch (e) {
-        res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Export data unavailable. Retry karein.' });
+        res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Export data unavailable. Please try again.' });
     }
 });
 const { isAllowedOrigin } = require('./origin-check');
@@ -1157,7 +1166,7 @@ app.post('/api/daily-progress/data', express.json({ limit: '15mb' }), async (req
         if (dailyProgress.invalidateDataCache) dailyProgress.invalidateDataCache();
         res.json({ success: true, count: merged.reports.length });
     } catch (e) {
-        res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Entry save unavailable. Draft safe rakhein aur retry karein.' });
+        res.status(e.status || 500).json({ success: false, error: e.status ? e.message : 'Saving is unavailable. Retain your draft and retry.' });
     }
 });
 app.get('/api/daily-progress', (req, res) => res.redirect(307, '/api/daily-progress/data'));
@@ -1166,7 +1175,7 @@ app.post('/api/daily-progress', (req, res) => res.redirect(307, '/api/daily-prog
 app.post('/api/daily-progress/unlock', express.json(), async (req, res) => {
     try {
         const actor = await workers.principal(req);
-        if (actor.role !== 'admin') return res.status(403).json({ success: false, error: 'Sirf Admin hi saved entry ko unlock kar sakta hai.' });
+        if (actor.role !== 'admin') return res.status(403).json({ success: false, error: 'Only an administrator can unlock a saved entry.' });
         const { contractorId, date, locationId } = req.body || {};
         if (!contractorId || !date) return res.status(400).json({ success: false, error: 'Contractor aur date required' });
         const result = await workers.unlock(actor, contractorId, date, locationId);
@@ -1215,7 +1224,7 @@ app.post('/api/save-default-pole-schedules', requireApiKey, auth.requireAdmin, e
         }
 
         if (!diskSaved && !cloudSaved) {
-            return res.status(500).json({ success: false, error: 'Disk aur Cloud dono jagah save fail ho gaya. Data update nahi hua.' });
+            return res.status(500).json({ success: false, error: 'Both device and cloud saves failed. Data was not updated.' });
         }
 
         return res.json({
@@ -1263,7 +1272,7 @@ app.post('/api/save-default-activities', requireApiKey, auth.requireAdmin, expre
         const isSapArr = sapMaterialsMaster && typeof sapMaterialsMaster === 'object' &&
             (Array.isArray(sapMaterialsMaster) || Object.keys(sapMaterialsMaster).length > 0);
         if (!isActObj && !isSapArr) {
-            return res.status(400).json({ success: false, error: 'activities object ya sapMaterialsMaster array required hai' });
+            return res.status(400).json({ success: false, error: 'An activities object or sapMaterialsMaster array is required.' });
         }
 
         if (db.storageRouted && ((isActObj && await db.storageRouted('master', 'activitiesMaster')) || (isSapArr && await db.storageRouted('master', 'sapMaterialsMaster')))) {
@@ -1366,7 +1375,7 @@ app.use((err, req, res, next) => {
     if (err && err.type === 'entity.too.large') {
         return res.status(413).json({
             success: false,
-            error: 'Request body limit (5MB) exceed — file bahut bada hai. Bill workbook chhota karo ya seedha download karke manually upload karo.'
+            error: 'Request exceeds the 5MB limit. Reduce the workbook size or download and upload it manually.'
         });
     }
     if (err) {

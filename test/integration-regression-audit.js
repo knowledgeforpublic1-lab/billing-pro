@@ -56,6 +56,7 @@ context.window.navigator = context.navigator;
 context.window.location = context.location;
 context.window.history = context.history;
 
+context.window.matchMedia = () => ({ matches: false });
 vm.createContext(context);
 
 // 2. Load dependencies & data files

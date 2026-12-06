@@ -39,7 +39,7 @@
     function pendingNotice(key, cached, failed = false) {
         if (saving.has(key) && !failed) notice(key, 'Uploading to cloud. Please keep this page open until save is confirmed.');
         else if (/Admin verification required/i.test(cached.errorMessage || '')) {
-            notice(key, 'Upload pending hai. Admin verify karke saved local copy retry karein.');
+            notice(key, 'Upload pending. Verify admin access and retry the saved local copy.');
             const card = notices.get(key);
             if (!card) return;
             const button = global.document.createElement('button');
@@ -50,14 +50,14 @@
                     pendingNotice(key, { ...cached, errorMessage: error.message });
                 });
                 if (typeof global.vm?.checkAdminAccess !== 'function') {
-                    notice(key, 'Application load hone dein, phir page refresh karke retry karein. Local copy safe hai.');
+                    notice(key, 'Wait for the application to load, then refresh and retry. Your local copy is safe.');
                     return;
                 }
                 if (global.vm.checkAdminAccess(retry)) return retry();
             };
             card.appendChild(button);
         }
-        else notice(key, 'Update nahi hua. ' + (cached.errorMessage || 'Previous upload is not confirmed.') + ' Local copy safe hai; file dobara upload karein.');
+        else notice(key, 'Update failed. ' + (cached.errorMessage || 'Previous upload is not confirmed.') + ' Your local copy is safe. Upload the file again.');
     }
     function dismiss(key) {
         if (noticeTimers.has(key)) { global.clearTimeout(noticeTimers.get(key)); noticeTimers.delete(key); }
@@ -133,7 +133,7 @@
             // Only our acknowledged write may advance the base of the queued edit.
             if (current?.pending && JSON.stringify(normalize(current.base)) === JSON.stringify(normalize(base))) return { ...current, base: acknowledgedBase };
         });
-        if (!latest?.pending) notice(key, 'Update ho gaya. Uploaded data successfully saved to cloud.', { success: true });
+        if (!latest?.pending) notice(key, 'Uploaded data successfully saved to the cloud.', { success: true });
         return { enabled: true, data: payload };
     }
     async function save(key, data, file, { replaceCloud = !!file } = {}) {
@@ -156,7 +156,7 @@
                 // The failed operation is no longer uploading; expose recovery now.
                 if (/Admin verification required/i.test(error.message)) {
                     pendingNotice(key, pending, true);
-                } else notice(key, 'Update nahi hua. ' + error.message + ' Local copy safe hai; file dobara upload karein.');
+                } else notice(key, 'Update failed. ' + error.message + ' Your local copy is safe. Upload the file again.');
             }
             throw error;
         } finally {

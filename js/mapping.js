@@ -39,7 +39,7 @@ window.MappingModule = {
             this.checkAdminElevated(() => this.addSapMasterRow());
             return;
         }
-        if (this.isFinalized) { this.showToast('Bill locked hai — pehle Unlock karo', '🔒'); return; }
+        if (this.isFinalized) { this.showToast('This bill is locked. Unlock it first.', '🔒'); return; }
         if (!Array.isArray(this.sapMaterialsMaster)) this.sapMaterialsMaster = [];
         this.sapMasterSearch = '';
         this.sapMaterialsMaster.unshift({ code: '', desc: '', uom: 'No' });
@@ -53,10 +53,10 @@ window.MappingModule = {
             this.checkAdminElevated(() => this.removeSapMasterRow(row));
             return;
         }
-        if (this.isFinalized) { this.showToast('Bill locked hai — pehle Unlock karo', '🔒'); return; }
+        if (this.isFinalized) { this.showToast('This bill is locked. Unlock it first.', '🔒'); return; }
         if (!row) return;
         const label = row.code ? '[' + row.code + '] ' + (row.desc || '') : (row.desc || 'nayi row');
-        if (!confirm('SAP Master se delete karein?\n' + label + '\n\nYe list cloud par sab devices par update hogi.')) return;
+        if (!confirm('Delete this entry from the SAP Master?\n' + label + '\n\nThis list will be updated in the cloud for all devices.')) return;
         const i = this.sapMaterialsMaster.indexOf(row);
         if (i > -1) {
             this.sapMaterialsMaster.splice(i, 1);
@@ -72,7 +72,7 @@ window.MappingModule = {
         row.uom = u ? u.toUpperCase() : 'No';
         if (row.code) {
             const dup = this.sapMaterialsMaster.filter(s => s !== row && s.code === row.code);
-            if (dup.length) this.showToast('⚠️ SAP code [' + row.code + '] pehle se list me hai', '⚠️');
+            if (dup.length) this.showToast('⚠️ SAP code [' + row.code + '] is already in the list.', '⚠️');
         }
         this.persistSapMaster();
     },
@@ -159,10 +159,10 @@ window.MappingModule = {
         }
     },
     restoreDefaultSapMaster() {
-        if (this.isFinalized) { this.showToast('Bill locked hai — pehle Unlock karo', '🔒'); return; }
+        if (this.isFinalized) { this.showToast('This bill is locked. Unlock it first.', '🔒'); return; }
         const def = (typeof defaultSapMaterialsMaster !== 'undefined' && defaultSapMaterialsMaster) ? defaultSapMaterialsMaster : [];
-        if (!def.length) { this.showToast('Default list nahi mili', '⚠️'); return; }
-        if (!confirm('Cloud wali SAP Master list ko DEFAULT list se badal dein?\n(' + def.length + ' items)\n\nAapke custom codes delete ho jayenge.')) return;
+        if (!def.length) { this.showToast('Default list not found.', '⚠️'); return; }
+        if (!confirm('Replace the cloud SAP Master list with the DEFAULT list?\n(' + def.length + ' items)\n\nYour custom codes will be deleted.')) return;
         this.sapMaterialsMaster = JSON.parse(JSON.stringify(def));
         this.persistSapMaster();
         this.showToast('Default SAP Master list restore ho gayi (' + def.length + ' items)', '📚');
@@ -253,7 +253,7 @@ window.MappingModule = {
     toggleSapItemManualMode(mat, sItem, actKey) {
         if (this.isFinalized) { return; }
         if (this.mappingLocks && this.mappingLocks.qty) {
-            this.showToast('Qty locked hai — pehle 🔓 Qty par click karke unlock karein', 'Lock');
+            this.showToast('Quantity locked. Select Unlock Quantity first.', 'Lock');
             return;
         }
         sItem.isManual = !sItem.isManual;
@@ -264,9 +264,9 @@ window.MappingModule = {
                     : (sItem.qty || 1);
                 sItem.manualQty = Number(calculated) || 0;
             }
-            this.showToast('Manual Reco Mode ON: Direct fixed quantity enter karein', 'Check');
+            this.showToast('Manual reconciliation enabled. Enter a fixed quantity directly.', 'Check');
         } else {
-            this.showToast('Auto Ratio Mode ON: Activity quantity se multiply hoga', 'Check');
+            this.showToast('Auto ratio enabled. The value will be multiplied by the activity quantity.', 'Check');
         }
         this.saveToStorage();
         if (typeof this.scheduleMappingSync === 'function') this.scheduleMappingSync();
@@ -274,7 +274,7 @@ window.MappingModule = {
     onMappingItemRoundModeChange(sItem, newMode) {
         if (this.isFinalized) return;
         if (this.mappingLocks && this.mappingLocks.qty) {
-            this.showToast('Qty locked hai — pehle 🔓 Qty par click karke unlock karein', 'Lock');
+            this.showToast('Quantity locked. Select Unlock Quantity first.', 'Lock');
             return;
         }
         sItem.roundMode = newMode || 'default';
@@ -296,7 +296,7 @@ window.MappingModule = {
             return;
         }
         if (this.mappingLocks && this.mappingLocks.qty) {
-            this.showToast('Qty locked hai — pehle 🔓 Qty par click karke unlock karein', 'Lock');
+            this.showToast('Quantity locked. Select Unlock Quantity first.', 'Lock');
             return;
         }
         let intCount = 0;
@@ -499,7 +499,7 @@ window.MappingModule = {
     onSapItemDropdownChange(mat, sItem, event) {
         if (this.isFinalized) { if (event) event.target.value = sItem.code ? '[' + sItem.code + '] ' + sItem.desc : ''; return; }
         if (this.mappingLocks && this.mappingLocks.sap) {
-            if (typeof this.showToast === 'function') this.showToast('SAP Item locked hai — upar 🔓 Item dabakar unlock karo', '🔒');
+            if (typeof this.showToast === 'function') this.showToast('SAP item locked. Select Unlock Item first.', '🔒');
             if (event) event.target.value = sItem.code ? '[' + sItem.code + '] ' + sItem.desc : '';
             return;
         }
@@ -616,7 +616,7 @@ window.MappingModule = {
             this.scheduleMappingSync();
         } else {
             if (event) event.target.value = sItem.code ? '[' + sItem.code + '] ' + sItem.desc : '';
-            if (typeof this.showToast === 'function') this.showToast('SAP code ya material nahi mila', '⚠️');
+            if (typeof this.showToast === 'function') this.showToast('SAP code or material not found.', '⚠️');
         }
     },
     onSapSearchFocus(key) {
@@ -832,7 +832,7 @@ window.MappingModule = {
 
     quickMapSapCodeToActivity(actKey, matNo, sapCode, sapDesc, sapUom) {
         if (this.isFinalized) {
-            this.showToast('Bill locked hai — pehle Unlock karo', '🔒');
+            this.showToast('This bill is locked. Unlock it first.', '🔒');
             return;
         }
         let act = this.activities && this.activities[actKey];
@@ -846,16 +846,16 @@ window.MappingModule = {
             isPS = true;
         }
         if (!act || !act.materials) {
-            this.showToast(`Activity ${actKey} nahi mili`, '⚠️');
+            this.showToast(`Activity ${actKey} was not found.`, '⚠️');
             return;
         }
         const mat = act.materials.find(m => String(m.no) === String(matNo)) || act.materials[0];
         if (!mat) {
-            this.showToast(`Material #${matNo} nahi mila`, '⚠️');
+            this.showToast(`Material #${matNo} was not found.`, '⚠️');
             return;
         }
 
-        const promptMsg = `Activity ${actKey} ke Material #${mat.no} (${mat.desc.substring(0, 40)}...)\n\nPar SAP Code [${sapCode}] (${sapDesc}) map karein?`;
+        const promptMsg = `Map SAP code [${sapCode}] (${sapDesc}) to activity ${actKey}, material #${mat.no} (${mat.desc.substring(0, 40)}...)?`;
         if (!confirm(promptMsg)) return;
 
         if (!Array.isArray(mat.sapItems) || mat.sapItems.length === 0) {
@@ -868,7 +868,7 @@ window.MappingModule = {
             } else {
                 const existing = mat.sapItems.find(s => s.code === sapCode);
                 if (existing) {
-                    this.showToast(`Code [${sapCode}] pehle se mapped hai`, 'ℹ️');
+                    this.showToast(`Code [${sapCode}] is already mapped.`, 'ℹ️');
                     return;
                 }
                 mat.sapItems.push({ code: sapCode, desc: sapDesc, uom: sapUom || mat.unit || 'No', qty: 1 });

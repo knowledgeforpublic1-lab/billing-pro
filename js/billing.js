@@ -419,7 +419,7 @@ window.BillingModule = {
             if (k && billedSet.has(k) && !seen.has(k)) {
                 seen.add(k);
                 if (it === this.editingInvoiceRow) { newItems.push(it); return; }
-                if (it.manual) { newItems.push(it); return; } // Honor user's manual edits
+                if (it.manual) { newItems.push(it); return; } // Honor user\'s manual edits
                 it.actKey = k;
                 // Auto sync: always ensure correct format "Activity [k] : ..."
                 it.desc = this.getActivityInvoiceDescription(k);
@@ -879,11 +879,11 @@ window.BillingModule = {
         if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.finalizeBill())) return;
         const billedActKeys = Object.keys(this.activities).filter(k => this.getActivityBilled85Amount(k) > 0);
         if (billedActKeys.length === 0) {
-            if (!confirm('Abhi kisi bhi activity mein data / amount nahi hai. Kya aap phir bhi Bill Finalize karna chahte hain?')) {
+            if (!confirm('No activity has a quantity or amount. Finalize the bill anyway?')) {
                 return;
             }
         } else {
-            if (!confirm(`Kya aap sabhi ${billedActKeys.length} activities ke sath Bill Finalize aur Lock karna chahte hain?\n\nActivities: ${billedActKeys.join(', ')}\nTotal Invoice Basic (85%): ${this.formatCurrency(this.calculatedInvoiceBasic)}`)) {
+            if (!confirm(`Finalize and lock the bill with all ${billedActKeys.length} activities?\n\nActivities: ${billedActKeys.join(', ')}\nTotal Invoice Basic (85%): ${this.formatCurrency(this.calculatedInvoiceBasic)}`)) {
                 return;
             }
         }
@@ -895,7 +895,7 @@ window.BillingModule = {
 
     unlockBill() {
         if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.unlockBill())) return;
-        if (confirm('Kya aap Bill ko editing ke liye unlock karna chahte hain?')) {
+        if (confirm('Unlock this bill for editing?')) {
             this.isFinalized = false;
             this.saveToStorage();
             this.showToast('Bill unlocked for editing.', 'Edit');

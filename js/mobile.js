@@ -154,7 +154,7 @@
   function saveLocal() {
     if (!S) return true;
     try { var payload = buildPayload(); payload.mobilePending = dirty; localStorage.setItem(LS_KEY, JSON.stringify(payload)); return true; }
-    catch (e) { setSync('error', 'Phone storage full'); toast('Phone par save nahi hua. Page band na karein; online save retry karein.'); return false; }
+    catch (e) { setSync('error', 'Phone storage full'); toast('Unable to save on this phone. Keep the page open and retry online save.'); return false; }
   }
   function syncedKey() { return 'mobile_billing_synced_' + billId; }
 
@@ -175,7 +175,7 @@
   function syncNow(manual) {
     if (syncPromise) return syncPromise.then(function () { return syncNow(manual); });
     if (!S || S.isFinalized || sessionLocked || billId === 'latest') return Promise.resolve(false);
-    if (conflict) { setSync('error', 'Cloud and phone copies differ'); if (manual) toast('Phone entries safe hain. Cloud conflict desktop par resolve karein.'); return Promise.resolve(false); }
+    if (conflict) { setSync('error', 'Cloud and phone copies differ'); if (manual) toast('Phone entries are safe. Resolve the cloud conflict on the desktop.'); return Promise.resolve(false); }
     syncTimer = null;
     var payload = buildPayload(), hash = contentHash(payload), json = JSON.stringify(payload);
     if (hash === lastHash) { dirty = false; saveLocal(); setSync('synced'); return Promise.resolve(true); }
@@ -187,11 +187,11 @@
         var res = await request('/api/billing', { method: 'POST', headers: apiHeaders(true), body: json });
         var result = await res.json();
         if (res.status === 401) { lockSession(); return false; }
-        if (res.status === 423) { S.isFinalized = true; render(); setSync('error', 'Bill locked'); toast('Bill locked hai. Desktop par unlock karein.'); return false; }
+        if (res.status === 423) { S.isFinalized = true; render(); setSync('error', 'Bill locked'); toast('The bill is locked. Unlock it on the desktop.'); return false; }
         if (res.status === 409) {
           if (!(result.conflict && result.data && contentHash(result.data) === hash)) {
             conflict = true; setSync('error', 'Cloud conflict — phone entries retained');
-            toast('Cloud copy badli hai. Phone entries retained hain; desktop par compare karein.'); return false;
+            toast('The cloud copy changed. Phone entries are retained. Compare copies on the desktop.'); return false;
           }
         } else if (!res.ok || !result.success) throw new Error(result.error || 'Cloud save failed');
         if (typeof result.rev !== 'number') throw new Error('Save confirmation missing');
@@ -203,7 +203,7 @@
         setSync(dirty ? 'local' : 'synced', dirty ? 'New entries pending' : 'Saved online');
         if (manual && dirty) toast('Saved. Latest changes pending hain.');
         return true;
-      } catch (e) { setSync('error', 'Online save not confirmed — phone copy retained'); if (manual) toast('Online save confirm nahi hua. Phone copy retained hai.'); scheduleSyncRetry(); return false; }
+      } catch (e) { setSync('error', 'Online save not confirmed — phone copy retained'); if (manual) toast('Online saving was not confirmed. The phone copy is retained.'); scheduleSyncRetry(); return false; }
     })();
     var pending = syncPromise;
     return pending.finally(function () { if (syncPromise === pending) syncPromise = null; });
@@ -212,7 +212,7 @@
     if (syncPromise) await syncPromise;
     if (dirty) {
       await syncNow(false);
-      if (dirty) { toast('Pending phone entries retained hain. Refresh ne unhe replace nahi kiya.'); return; }
+      if (dirty) { toast('Pending phone entries were retained and were not replaced by Refresh.'); return; }
     }
     setSync('', 'Connecting…');
     try {
@@ -250,13 +250,13 @@
       applyState(local, false); dirty = !!local.mobilePending;
       if (typeof local.baseRev === 'number') cloudRev = local.baseRev;
       setSync('local', 'Offline phone copy');
-      renderKeyStatus('Phone par saved copy dikh rahi hai. Internet milne par online sync retry hoga.');
+      renderKeyStatus('Showing the phone\'s saved copy. Online sync will retry when connected.');
       return;
     }
     $('contractorName').textContent = 'No saved bill available';
-    $('projName').textContent = 'Full portal mein bill select aur save karein';
+    $('projName').textContent = 'Select and save a bill in the full portal.';
     $('statusBadge').textContent = 'NOT CONNECTED';
-    $('cards').innerHTML = '<div class="empty">Saved bill load nahi hua.<br>Internet check karke neeche Refresh dabayein. Pehle full portal mein bill select aur save karna zaroori hai.</div>';
+    $('cards').innerHTML = '<div class="empty">Unable to load the saved bill.<br>Check your connection and select Refresh below. Select and save a bill in the full portal first.</div>';
     setSync('error', 'Bill unavailable');
   }
 
@@ -365,7 +365,7 @@
     $('activityHeading').textContent = act ? ('Activity ' + actKey) : 'Material quantities';
     $('summaryActivity').textContent = act ? actKey + ' · ' + (act.title || '') : 'No activity selected';
     if (!act || !act.materials || !act.materials.length) {
-      box.innerHTML = '<div class="empty">Is activity me koi item nahi hai.</div>';
+      box.innerHTML = '<div class="empty">This activity has no items.</div>';
       $('itemCount').textContent = '0 items'; showTotals(0, 0, 0, {});
       return;
     }
@@ -377,7 +377,7 @@
     }).filter(function (m) { return !m.isSection && matchQ(m); });
 
     $('itemCount').textContent = mats.length + ' items shown';
-    if (!locs.length) { box.innerHTML = '<div class="empty">Is activity ke liye selected location available nahi hai. Doosra location chunein.</div>'; refreshTotals(); return; }
+    if (!locs.length) { box.innerHTML = '<div class="empty">The selected location is unavailable for this activity. Choose another location.</div>'; refreshTotals(); return; }
     var html = '', extraOpen = false;
     mats.forEach(function (m) {
       var q = itemQty(actKey, m.origIndex);
@@ -420,7 +420,7 @@
         '<span class="card-amount"><small>Basic amount</small><b class="c-amt">₹' + fmt(amt) + '</b></span>' +
       '</div></div>';
     });
-    if (!mats.length) html = '<div class="empty">🔍 Kuch nahi mila — kuch aur likh kar dekho.</div>';
+    if (!mats.length) html = '<div class="empty">🔍 No matches found. Try another search.</div>';
     box.innerHTML = html;
     refreshTotals();
   }
@@ -434,7 +434,7 @@
     $('summaryStage').textContent = '₹' + fmt(grand * stage1Pct() / 100);
     $('summaryStageLabel').textContent = 'Stage amount (' + stage1Pct() + '%)';
     var rows = Object.keys(units).sort().map(function (unit) { return '<div class="unit-total"><span>' + esc(unit) + '</span><strong>' + esc(Math.round(units[unit] * 1000) / 1000) + '</strong></div>'; });
-    $('unitTotals').innerHTML = rows.join('') || '<p class="help-copy">Abhi quantity enter nahi hui hai.</p>';
+    $('unitTotals').innerHTML = rows.join('') || '<p class="help-copy">No quantities have been entered.</p>';
   }
   function refreshTotals() {
     var act = S.activities[actKey];
@@ -492,7 +492,7 @@
     if (!el) return;
     if (extra) { el.innerHTML = extra; return; }
     var k = savedKey();
-    var masked = k ? 'Legacy API key saved. Login session bhi required hai.' : 'Secure login session connected. API key ki normally zaroorat nahi hai.';
+    var masked = k ? 'Legacy API key saved. A login session is also required.' : 'Secure login session connected. An API key is usually not required.';
     var upd = updatedAt ? ('<br><b>Last server data:</b> ' + esc(updatedAt)) : '';
     el.innerHTML = masked + upd;
     var ss = $('setSumState');
@@ -588,10 +588,10 @@
       })
       .then(function (j) {
         if (!j) return;
-        renderKeyStatus('✅ <b>Server mil gaya!</b> Data load ho raha hai...');
+        renderKeyStatus('✅ <b>Server connected.</b> Loading data...');
         loadState();
       })
-      .catch(function () { renderKeyStatus('❌ Server nahi mila — net check karo ya desktop par server/Vercel dekho.'); });
+      .catch(function () { renderKeyStatus('❌ Server unavailable. Check your connection and server deployment.'); });
   });
   window.addEventListener('online', function () { if (dirty) syncNow(); else loadState(); });
   $('deskLink').addEventListener('click', function (e) {

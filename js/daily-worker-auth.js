@@ -41,7 +41,7 @@
             <p data-error role="alert" style="color:#dc2626;font-size:13px;line-height:1.4;margin:10px 0 14px;empty-cells:hide;display:none;"></p>
             <button type="submit" style="width:100%;padding:12px;background:#2563eb;color:#ffffff;border:0;border-radius:7px;font:inherit;font-weight:600;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.25);">Sign In &amp; Continue</button>
             <p style="text-align:center;font-size:13px;color:#64748b;margin:14px 0 0;">
-                Don't have an account? <a href="#" data-switch="signup" style="color:#2563eb;text-decoration:none;font-weight:600;">Create an account</a>
+                Don\'t have an account? <a href="#" data-switch="signup" style="color:#2563eb;text-decoration:none;font-weight:600;">Create an account</a>
             </p>
         </form>
 

@@ -23,6 +23,7 @@ const log = {
 
 let firestoreDb = null;
 let mongoDb = null;
+let mongoConnecting = null;
 let activeProvider = null; // 'firebase' | 'mongodb' | null
 let lastFirebaseError = null;
 
@@ -208,10 +209,11 @@ function tryInitFirebase() {
  */
 async function tryConnectMongo() {
     if (mongoDb && mongoose.connection.readyState === 1) return mongoDb;
+    if (mongoConnecting) return mongoConnecting;
     const uri = process.env.MONGODB_URI;
     if (!uri) return null;
 
-    try {
+    mongoConnecting = (async () => { try {
         log.info('DB-INIT', 'Connecting to MongoDB Atlas (fallback)...');
         mongoDb = await mongoose.connect(uri, { family: 4 });
         activeProvider = 'mongodb';
@@ -220,7 +222,8 @@ async function tryConnectMongo() {
     } catch (err) {
         log.error('DB-INIT', 'Failed connecting to MongoDB Atlas fallback', err);
         return null;
-    }
+    } finally { mongoConnecting = null; } })();
+    return mongoConnecting;
 }
 
 /**
@@ -244,7 +247,7 @@ async function connect() {
     }
 
     activeProvider = null;
-    throw new Error('No database configured. FIREBASE_SERVICE_ACCOUNT (or FIREBASE_PROJECT_ID) ya MONGODB_URI env set karo.');
+    throw new Error('No database configured. Set FIREBASE_SERVICE_ACCOUNT, FIREBASE_PROJECT_ID or MONGODB_URI.');
 }
 
 function getProvider() {
@@ -256,19 +259,19 @@ function getProvider() {
 function getErrorHint(err) {
     const msg = (err && err.message ? err.message : String(err || ''));
     if (/No database configured/i.test(msg) || /FIREBASE_SERVICE_ACCOUNT/i.test(msg)) {
-        return 'Firebase credentials missing hai — Vercel/Local me FIREBASE_SERVICE_ACCOUNT ya FIREBASE_PROJECT_ID set karein';
+        return 'Firebase credentials missing. Configure FIREBASE_SERVICE_ACCOUNT or FIREBASE_PROJECT_ID.';
     }
     if (/private_key/i.test(msg) || /PEM/i.test(msg)) {
-        return 'Firebase private_key format galat hai — ensure newlines (\\n) sahi hain';
+        return 'Invalid Firebase private key format. Check escaped newlines (\\n).';
     }
     if (/permission-denied|PERMISSION_DENIED/i.test(msg)) {
-        return 'Firebase Firestore permission denied — Service Account roles ya Security Rules check karo';
+        return 'Firebase Firestore permission denied. Check service account roles and security rules.';
     }
     if (/MONGODB_URI env is not defined/.test(msg)) {
-        return 'Database env missing hai — FIREBASE_SERVICE_ACCOUNT ya MONGODB_URI set karein';
+        return 'Database configuration missing. Set FIREBASE_SERVICE_ACCOUNT or MONGODB_URI.';
     }
     if (/bad auth|authentication failed/i.test(msg)) {
-        return 'Database authentication failed — credentials check karo';
+        return 'Database authentication failed. Check the configured credentials.';
     }
     return 'Database error — logs me pura error dekho';
 }
@@ -802,7 +805,7 @@ async function atomicDailyRecord(key, change) {
             if (update.modifiedCount) return result.result;
         } catch (error) { if (error.code !== 11000) throw error; }
     }
-    throw Object.assign(new Error('Concurrent update. Retry karein.'), { status: 409 });
+    throw Object.assign(new Error('Concurrent update. Please try again.'), { status: 409 });
 }
 async function listDailyRecords(prefix, options = {}) {
     await connect();
@@ -813,8 +816,9 @@ async function listDailyRecords(prefix, options = {}) {
         const snap = await query.get();
         return snap.docs.map(doc => ({ key: doc.id, value: doc.data().value }));
     }
-    let query = mongoose.connection.collection('daily_progress_control')
-        .find({ _id: { $gte: prefix, $lt: prefix + '\uffff' } }).sort({ _id: 1 });
+    const cursor = await mongoose.connection.collection('daily_progress_control')
+        .find({ _id: { $gte: prefix, $lt: prefix + '\uffff' } });
+    let query = cursor.sort({ _id: 1 });
     if (options.limit) query = query.limit(Math.min(1000, Math.max(1, options.limit)));
     const rows = await query.toArray();
     return rows.map(row => ({ key: row._id, value: row.value }));
@@ -849,8 +853,8 @@ async function listDailyReportsInRange({ startDate, endDate } = {}) {
             { 'value.baseReport.date': { $exists: false } }
         ];
     }
-    const rows = await mongoose.connection.collection('daily_progress_control')
-        .find(filter).sort({ _id: 1 }).toArray();
+    const cursor = await mongoose.connection.collection('daily_progress_control').find(filter);
+    const rows = await cursor.sort({ _id: 1 }).toArray();
     return rows
         .map(row => ({ key: row._id, value: row.value }))
         .filter(({ key, value }) => {

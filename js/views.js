@@ -395,7 +395,7 @@ window.ViewsModule = {
         if (!actKey) return;
         const curLocs = this.getActLocations(actKey);
         if (curLocs.length <= 1) {
-            this.showToast('Kam se kam 1 location honi zaroori hai', '⚠️');
+            this.showToast('At least one location is required.', '⚠️');
             return;
         }
         const name = curLocs[index].name;
@@ -703,13 +703,13 @@ window.ViewsModule = {
                 }
             }
             if (index < 0 || !materials[index]) {
-                this.showToast('Material row nahi mili. Schedule dobara kholkar mapping karein.', '⚠️');
+                this.showToast('Material row not found. Reopen the schedule to map it.', '⚠️');
                 return;
             }
             this.activeSapManagerOrigIndex = index;
             item = materials[index];
         } else {
-            this.showToast('Schedule nahi mila. Dobara kholkar mapping karein.', '⚠️');
+            this.showToast('Schedule not found. Reopen it to map materials.', '⚠️');
             return;
         }
         
@@ -792,7 +792,7 @@ window.ViewsModule = {
         this.sapManagerSearchQuery = '';
         this.sapManagerSuggestions = [];
         if (typeof this.isSapCodeIssuedToActiveContractor === 'function' && this.isSapCodeIssuedToActiveContractor(s.code) === false) {
-            this.showToast(`⚠️ Alert: Code [${s.code}] contractor ko issue nahi hai (Net Issue: 0)`, 'Alert');
+            this.showToast(`⚠️ No stock issued to this contractor for code [${s.code}] (Net Issue: 0).`, 'Alert');
         } else {
             this.showToast(`Linked SAP Code: [${s.code}]`, 'Check');
         }
@@ -813,7 +813,7 @@ window.ViewsModule = {
     },
     setSapItemCustom() {
         if (!this.activeSapManagerItem) return;
-        const customCode = prompt('Custom Extra SAP Code enter karein (e.g. EXTRA-99 ya SAP Code):', this.activeSapManagerItem.itemCode || '');
+        const customCode = prompt('Enter a custom extra SAP code (for example EXTRA-99 or a SAP code):', this.activeSapManagerItem.itemCode || '');
         if (!customCode || !customCode.trim()) return;
         const code = customCode.trim().toUpperCase();
         if (!this.activeSapManagerItem.sapItems) this.activeSapManagerItem.sapItems = [];

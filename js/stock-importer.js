@@ -26,15 +26,15 @@ window.StockImporterModule = {
         const zip = await window.JSZip.loadAsync(bytes);
         const files = Object.values(zip.files).filter(entry => !entry.dir && !/(^|\/)__MACOSX\/|(^|\/)(?:\._|~\$)/.test(entry.name) && /\.(xlsx|xls|xlsb|csv)$/i.test(entry.name));
         const books = files.filter(entry => !/\.csv$/i.test(entry.name));
-        if (!files.length) throw new Error('ZIP mein .xlsx, .xls, .xlsb ya .csv stock file nahi mili.');
+        if (!files.length) throw new Error('No .xlsx, .xls, .xlsb or .csv stock file was found in the ZIP.');
         if (books.length) {
-            if (files.length !== 1) throw new Error('ZIP mein ek stock workbook rakhein; multiple stock files ka automatic merge nahi hota.');
+            if (files.length !== 1) throw new Error('Include one stock workbook in the ZIP. Multiple stock files cannot be merged automatically.');
             const contents = await books[0].async('uint8array');
             return this.parseStockExcel(contents, { ...opts, fileName: books[0].name });
         }
         const mapping = files.filter(entry => /sapcode/i.test(entry.name.split('/').pop().replace(/[^a-z0-9]/gi, '')));
         const stocks = files.filter(entry => !mapping.includes(entry));
-        if (stocks.length !== 1 || mapping.length > 1) throw new Error('ZIP mein ek stock CSV aur optional ek SAP Code.csv rakhein.');
+        if (stocks.length !== 1 || mapping.length > 1) throw new Error('Include one stock CSV and optionally one SAP Code.csv in the ZIP.');
         const workbook = { SheetNames: [], Sheets: {} };
         for (const entry of [stocks[0], ...mapping]) {
             const parsed = this.readStockWorkbook(await entry.async('uint8array'), entry.name);
@@ -52,7 +52,7 @@ window.StockImporterModule = {
         for (let offset = bytes.length - 22; offset >= Math.max(0, bytes.length - 65557); offset--) {
             if (view.getUint32(offset, true) === 0x06054b50 && offset + 22 + view.getUint16(offset + 20, true) === bytes.length) { end = offset; break; }
         }
-        if (end < 0) throw new Error('Invalid ZIP file. Stock file ko dobara ZIP karke upload karein.');
+        if (end < 0) throw new Error('Invalid ZIP file. Create a new ZIP containing the stock file and upload it again.');
         const count = view.getUint16(end + 10, true), size = view.getUint32(end + 12, true);
         let cursor = view.getUint32(end + 16, true), expanded = 0;
         const limit = cursor + size;
@@ -189,7 +189,7 @@ window.StockImporterModule = {
         const sheet = wb.Sheets[txnSheetName];
         const header = address => String(sheet?.[address]?.v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
         const fullSapLayout = /material|sapcode/.test(header('I1')) && /header|workorder/.test(header('P1'));
-        if (fullSapLayout && !sapCodeSheetName && !hasMasterMapping) throw new Error('SAP mapping nahi mili. SAP Code sheet/CSV include karein ya contractor mapping pehle save karein.');
+        if (fullSapLayout && !sapCodeSheetName && !hasMasterMapping) throw new Error('SAP mapping not found. Include a SAP Code sheet/CSV or save contractor mapping first.');
         if (txnSheetName && fullSapLayout && (sapCodeSheetName || hasMasterMapping)) {
             return this.parseFullSapDump(wb, sapCodeSheetName, txnSheetName);
         } else {
@@ -305,7 +305,7 @@ window.StockImporterModule = {
                 break;
             }
         }
-        if (!postingDateCol) throw new Error('Stock file mein Posting Date column nahi mila.');
+        if (!postingDateCol) throw new Error('The stock file has no Posting Date column.');
         const groupMaterials = {};
         let matchedTxns = 0;
 
@@ -788,7 +788,7 @@ window.StockImporterModule = {
                 this.isAdminElevated = false;
                 this.openAdminModal(() => this.handleStockFileUpload({ target: { files: [file], value: '' } }));
             }
-            this.showToast('Stock update nahi hua: ' + (err.message || 'Unknown error'), 'Alert');
+            this.showToast('Stock update failed: ' + (err.message || 'Unknown error'), 'Alert');
         } finally {
             this.stockUploading = false;
         }

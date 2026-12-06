@@ -9,8 +9,8 @@
         content="Shareable site progress register for tracking daily field operations, net stock issues, material consumption, and manpower.">
     <link rel="icon" type="image/svg+xml"
         href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230284c7'/%3E%3Cpath d='M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z' fill='%23ffffff'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="css/daily-standalone.css?v=20261124_v1">
-    <link rel="stylesheet" href="css/daily-progress-sheet.css?v=20261206_unit_date">
+    <link rel="stylesheet" href="css/daily-standalone.css?v=20261206_audit_fix">
+    <link rel="stylesheet" href="css/daily-progress-sheet.css?v=20261206_audit_fix">
     <script>
         try {
             var savedThemeMode = localStorage.getItem('billing_theme_mode') || localStorage.getItem('billing_theme') || '';
@@ -193,7 +193,7 @@
                                                     </div>
                                                 </div>
                                                 <div v-if="!filteredContractors.length" class="dp-no-contractors">
-                                                    Koi contractor match nahi hua
+                                                    No matching contractors.
                                                 </div>
                                             </div>
                                         </div>
@@ -281,7 +281,7 @@
                                                 location.name }}</span>
                                         </div>
                                         <div v-if="!searchFilteredLocations.length" class="searchable-dropdown-empty">
-                                            Koi feeder match nahi hua "{{ locationSearchQuery }}"
+                                            No matching feeders for "{{ locationSearchQuery }}"
                                         </div>
                                         <div class="searchable-dropdown-item"
                                             :class="{ selected: selectedLocationId === 'legacy' }"
@@ -392,8 +392,7 @@
                                             activeReportSavedAt }}</span>
                                     </div>
                                     <div style="color: #94a3b8; font-size: 11px; margin-top: 2px;">
-                                        Is contractor ki date lock ho chuki hai. Koi badlaav karne ke liye Admin se
-                                        unlock karwayein.
+                                        This entry is locked. Ask an administrator to unlock it before making changes.
                                     </div>
                                 </div>
                             </div>
@@ -409,8 +408,7 @@
                             <div>
                                 <strong style="color: #38bdf8;">Entry Unlocked (Editable)</strong>
                                 <span style="display: block; font-size: 12px; color: #cbd5e1; margin-top: 2px;">
-                                    Admin dwara unlock kiya gaya hai. Changes karke Save karein (Save karte hi lock ho
-                                    jayegi).
+                                    An administrator unlocked this entry. Make your changes and save; saving locks the entry again.
                                 </span>
                             </div>
                         </div>
@@ -421,17 +419,12 @@
                             <div>
                                 <strong style="color: #4ade80;">New Entry (Open)</strong>
                                 <span style="display: block; font-size: 12px; color: #cbd5e1; margin-top: 2px;">
-                                    Is date par abhi koi entry nahi hai. Data enter karke Save karein (Save hone par
-                                    lock ho jayegi).
+                                    No entry is saved for this date. Enter progress and save; saving locks the entry.
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                    <div v-if="materialUnitIssues.length" class="dp-unit-notice" role="status">
-                        <strong>Saved material units need verification. Baaki items ki entry kar sakte hain.</strong>
-                        <div v-for="issue in materialUnitIssues" :key="issue.code">SAP {{ issue.code }}: {{ issue.message }}</div>
-                    </div>
                     <!-- Two-column Entry Layout -->
                     <div class="dp-entry-fields">
                         <div class="entry-layout">
@@ -524,16 +517,15 @@
                                                 <input type="number" min="0" step="any" inputmode="decimal"
                                                     placeholder="0" :value="materialQuantity(item, quantities) || ''"
                                                     :aria-label="'Today consumed: ' + item.name"
-                                                    :disabled="!canEnterLocation || busy || !canEditCurrentDate || !!materialEntryIssue(item)"
+                                                    :disabled="!canEnterLocation || busy || !canEditCurrentDate"
                                                     @input="onQuantityInput(item.id, $event.target.value)">
                                                 <span class="qty-unit-label">{{ item.unit }}</span>
-                                                <small v-if="materialEntryIssue(item)" class="dp-unit-warning" role="status">{{ materialEntryIssue(item) }}</small>
                                             </div>
                                         </div>
 
                                         <div v-if="!filteredItems.length" class="sheet-empty-state"
                                             style="text-align: center; padding: 24px;">
-                                            Koi material match nahi hua. Search clear karein ya filter "All Materials"
+                                            No matching materials. Clear the search or select All Materials
                                             karein.
                                             <button v-if="searchQuery && filterMode !== 'all'" type="button"
                                                 class="sheet-search-all" @click="filterMode = 'all'">Search All
@@ -810,7 +802,7 @@
                                     </tr>
                                     <tr v-if="!contractorReports.length">
                                         <td colspan="8" style="text-align: center; padding: 40px; color: #94a3b8;">
-                                            {{ activeContractor.name }} ke liye abhi koi report save nahi hui hai.
+                                            {{ activeContractor.name }} has no saved reports.
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1036,8 +1028,8 @@
                                     <tr v-if="!getExportPreviewItems().length">
                                         <td :colspan="5 + getExportDays().length + 2"
                                             style="text-align: center; padding: 30px; color: #94a3b8;">
-                                            Koi item match nahi hua. "All Sheet Rows" filter select karein ya search
-                                            clear karein.
+                                            No matching items. Select All Sheet Rows or
+                                            clear the search.
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1230,7 +1222,7 @@
                     </div>
                     <div v-if="!shareFilteredContractors.length"
                         style="padding:20px; text-align:center; color:#94a3b8; font-size:12px;">
-                        Koi contractor match nahi hua. Search clear karein.
+                        No matching contractors. Clear the search.
                     </div>
                 </div>
 
@@ -1271,7 +1263,7 @@
     </div>
 
     <!-- Scripts (Standalone, Decoupled from Billing) -->
-    <script src="/js/storage-transport.js?v=20261124_v1"></script>
+    <script src="/js/storage-transport.js?v=20261206_audit_fix"></script>
     <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
     <script>
         if (!window.Vue) {
@@ -1279,11 +1271,11 @@
         }
     </script>
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-    <script src="js/daily-worker-auth.js?v=20261125_perm"></script>
-    <script src="js/data/default-feeders.js?v=20261124_v1"></script>
-    <script src="js/share-link.js?v=20261124_v1"></script>
-    <script src="js/daily-progress.js?v=20261206_excel_fix"></script>
-    <script src="js/daily-progress-standalone.js?v=20261206_excel_fix"></script>
+    <script src="js/daily-worker-auth.js?v=20261206_audit_fix"></script>
+    <script src="js/data/default-feeders.js?v=20261206_audit_fix"></script>
+    <script src="js/share-link.js?v=20261206_audit_fix"></script>
+    <script src="js/daily-progress.js?v=20261206_audit_fix"></script>
+    <script src="js/daily-progress-standalone.js?v=20261206_audit_fix"></script>
     <script>
         window.addEventListener('error', function (e) {
             var el = document.getElementById('app');

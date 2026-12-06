@@ -145,7 +145,7 @@
                 else {
                     const directLimit = Number.isSafeInteger(supported?.maxDirectBytes)
                         ? Math.min(supported.maxDirectBytes, 14 * 1024 * 1024) : 4 * 1024 * 1024;
-                    if (bytes.length > directLimit) throw new Error('Stock/data upload server limit se bada hai; large-file cloud transport enable karna zaroori hai. Local pending copy retained');
+                    if (bytes.length > directLimit) throw new Error('Upload exceeds the server limit. Enable large-file cloud transport. The pending local copy is retained.');
                 }
             }
         }

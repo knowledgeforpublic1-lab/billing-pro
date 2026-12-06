@@ -1,3 +1,4 @@
+process.env.TELEGRAM_CHAT_ID = '881238938';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const telegram = require('../api/telegram');

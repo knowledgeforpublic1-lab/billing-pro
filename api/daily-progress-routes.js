@@ -199,7 +199,7 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
     const handle = fn => async (req, res) => {
         res.set('Cache-Control', 'no-store');
         try { await fn(req, res); }
-        catch (error) { res.status(error.status || 503).json({ success: false, error: error.status ? error.message : 'Daily Progress service unavailable. Draft safe rakhein aur retry karein.' }); }
+        catch (error) { res.status(error.status || 503).json({ success: false, error: error.status ? error.message : 'Daily Progress is unavailable. Retain your draft and retry.' }); }
     };
     publicRouter.use(rateLimit({ windowMs: 60000, max: 1200, standardHeaders: true, legacyHeaders: false }));
     const { isAllowedOrigin } = require('./origin-check');

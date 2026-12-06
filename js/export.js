@@ -1045,7 +1045,7 @@ window.ExportModule = {
         if (!webhookUrl || !webhookUrl.startsWith('https://script.google.com/') || !webhookUrl.includes('/exec')) {
             this.openGDriveModal();
             if (webhookUrl && (!webhookUrl.startsWith('https://script.google.com/') || !webhookUrl.includes('/exec'))) {
-                this.showToast('Google Drive Webhook URL invalid hai — modal me valid /exec URL lagayein', '⚠️');
+                this.showToast('Invalid Google Drive webhook URL. Enter a valid /exec URL in Settings.', '⚠️');
             }
             return;
         }
@@ -1067,24 +1067,24 @@ window.ExportModule = {
         this.gdriveWebhookUrl = url;
 
         if (!url) {
-            this.showToast('Pehle Apps Script Webhook URL paste karo', '⚠️');
+            this.showToast('Paste the Apps Script webhook URL first.', '⚠️');
             return;
         }
         if (url.includes('drive.google.com')) {
-            this.showToast('Aapne Google Drive folder link dala hai — Apps Script Web App link chahiye', '⚠️');
-            alert('⚠️ Dhyan dein: Aapne Google Drive folder ka link dala hai (drive.google.com)!\n\nDrive me auto-save hone ke liye Google Apps Script ka Web App link chahiye hota hai (https://script.google.com/macros/s/.../exec).\n\nModal me "📋 Copy Apps Script Code" button dabakar 1 minute me script deploy karein aur /exec link paste karein.');
+            this.showToast('This is a Google Drive folder link. Enter an Apps Script Web App link.', '⚠️');
+            alert('⚠️ This is a Google Drive folder link. Auto-save requires a deployed Apps Script Web App URL (https://script.google.com/macros/s/.../exec).\n\nUse Copy Apps Script Code in Settings, deploy the script and paste its /exec URL.');
             return;
         }
         if (url.includes('/edit')) {
-            this.showToast('Aapne Script Editor link dala hai — /exec link lagayein', '⚠️');
-            alert('⚠️ Dhyan dein: Aapne Script Editor ka link dala hai (.../edit)!\n\nScript me "Deploy > New deployment > Web app" karke "/exec" wala link copy karein.');
+            this.showToast('This is a Script Editor link. Enter the deployed /exec link.', '⚠️');
+            alert('⚠️ This is a Script Editor link. Select Deploy > New deployment > Web app, then copy its /exec URL.');
             return;
         }
         if (!url.startsWith('https://script.google.com/')) {
             this.showToast('URL https://script.google.com/macros/s/.../exec format me hona chahiye', '⚠️');
             return;
         }
-        this.showToast('Drive webhook test ho raha hai... ⏳', '🔍');
+        this.showToast('Testing the Drive webhook... ⏳', '🔍');
         try {
             const headers = {};
             try { const k = localStorage.getItem('billing_api_key'); if (k) headers['x-api-key'] = k; } catch (e) { }
@@ -1131,7 +1131,7 @@ window.ExportModule = {
 
             // Vercel proxy request limit 4.5MB — usse bada payload pehle hi roko
             if (base64Data.length > 4.2 * 1024 * 1024) {
-                this.showToast('❌ File bahut bada hai (' + (base64Data.length / (1024 * 1024)).toFixed(1) + 'MB, limit 4.2MB) — bill workbook chhota karo ya file seedha download karke manually Drive me daalo', '❌');
+                this.showToast('❌ File too large (' + (base64Data.length / (1024 * 1024)).toFixed(1) + 'MB; limit 4.2MB). Reduce the workbook size or download it and upload it to Drive manually.', '❌');
                 return;
             }
 
@@ -1165,7 +1165,7 @@ window.ExportModule = {
                 const savedName = (result.gasResponse && result.gasResponse.fileName) || fileName;
                 const folderPath = (result.gasResponse && result.gasResponse.folder) || (folderName + ' / ' + contractorName);
                 if (savedName !== fileName) {
-                    this.showToast(`Google Drive me save ho gaya: [${savedName}] 📁`, '✅');
+                    this.showToast(`Saved to Google Drive: [${savedName}] 📁`, '✅');
                 } else {
                     this.showToast(`Google Drive me latest file save ho gayi! 📁 [${folderPath}/${savedName}] 🎉`, '✅');
                 }
@@ -1177,7 +1177,7 @@ window.ExportModule = {
             console.error('Drive upload failed:', err);
             let errorMsg = err.message || 'Network error';
             if (errorMsg.includes('Failed to fetch') || errorMsg.includes('NetworkError')) {
-                errorMsg = 'Network error — internet check karo ya Vercel deploy verify karo';
+                errorMsg = 'Network error. Check your connection and deployment.';
             }
             this.showToast('❌ Google Drive save fail: ' + errorMsg, '❌');
         }
@@ -1271,7 +1271,7 @@ function jsonOut(obj) {
         try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard.writeText(code);
-                this.showToast('Apps Script code copied! Ab script.new par paste karein 📋', '✅');
+                this.showToast('Apps Script code copied. Paste it at script.new. 📋', '✅');
             } else {
                 const ta = document.createElement('textarea');
                 ta.value = code;
@@ -1279,11 +1279,11 @@ function jsonOut(obj) {
                 ta.select();
                 document.execCommand('copy');
                 document.body.removeChild(ta);
-                this.showToast('Apps Script code copied! Ab script.new par paste karein 📋', '✅');
+                this.showToast('Apps Script code copied. Paste it at script.new. 📋', '✅');
             }
         } catch (e) {
             console.error('Copy script error:', e);
-            this.showToast('Code copy nahi ho paya, please README.md se copy karein', '⚠️');
+            this.showToast('Unable to copy the code. Copy it from README.md.', '⚠️');
         }
     },
     saveGDriveSettings() {
@@ -1294,15 +1294,15 @@ function jsonOut(obj) {
 
         if (url) {
             if (url.includes('drive.google.com')) {
-                alert('⚠️ Dhyan dein: Aapne Google Drive folder ka link dala hai!\n\nDrive me auto-save hone ke liye Google Apps Script ka Web App link chahiye hota hai (https://script.google.com/macros/s/.../exec).\n\nModal me "📋 Copy Apps Script Code" dabakar script.new par deploy karein.');
+                alert('⚠️ This is a Google Drive folder link. Auto-save requires a deployed Apps Script Web App URL. Use Copy Apps Script Code in Settings and deploy it at script.new.');
                 return;
             }
             if (url.includes('/edit')) {
-                alert('⚠️ Dhyan dein: Aapne Script Editor ka link dala hai (.../edit)!\n\nScript me "Deploy > New deployment > Web app" karke "/exec" wala link copy karein.');
+                alert('⚠️ This is a Script Editor link. Select Deploy > New deployment > Web app, then copy its /exec URL.');
                 return;
             }
             if (!url.startsWith('https://script.google.com/') || !url.includes('/exec')) {
-                alert('⚠️ Invalid Webhook URL:\n\nURL format aisa hona chahiye:\nhttps://script.google.com/macros/s/.../exec\n\nPlease sahi Web App link paste karein.');
+                alert('⚠️ Invalid webhook URL.\n\nUse this format:\nhttps://script.google.com/macros/s/.../exec\n\nPaste the deployed Web App URL.');
                 return;
             }
             localStorage.setItem('billing_gdrive_webhook_url', url);

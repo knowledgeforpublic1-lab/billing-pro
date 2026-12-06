@@ -806,7 +806,7 @@ window.PoleScheduleModule = {
     addPoleScheduleLocation() {
         if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.addPoleScheduleLocation())) return;
         if (this.isFinalized) {
-            this.showToast('⚠️ Bill finalized hai. Pehle unlock karein.', '🔒');
+            this.showToast('⚠️ This bill is finalized. Unlock it first.', '🔒');
             return;
         }
         const k = this.selectedPoleScheduleKey || '907';
@@ -900,7 +900,7 @@ window.PoleScheduleModule = {
             return;
         }
         const name = locs[lIdx].name || `Loc ${lIdx + 1}`;
-        if (!confirm(`Kya aap Pole Schedule ${k} se location "${name}" delete karna chahte hain?`)) return;
+        if (!confirm(`Delete location "${name}" from Pole Schedule ${k}?`)) return;
 
         locs.splice(lIdx, 1);
         if (this.poleScheduleQuantities && this.poleScheduleQuantities[k]) {
@@ -1840,7 +1840,7 @@ window.PoleScheduleModule = {
         const wantMuff = this.psAutoMuffing !== false;
 
         if (concreteIdx === -1 && muffIdx === -1) {
-            if (force) this.showToast('Schedule ' + k + ' me koi Concreting ya Muffing line item nahi mila', 'ℹ️');
+            if (force) this.showToast('Schedule ' + k + ' has no concreting or muffing line item.', 'ℹ️');
             return;
         }
 
@@ -2274,7 +2274,7 @@ window.PoleScheduleModule = {
         if (!mat) return;
 
         const name = mat.desc || (`Item ${mIdx + 1}`);
-        if (!confirm(`Kya aap "${name}" ko Pole Schedule ${k} se delete karna chahte hain?`)) return;
+        if (!confirm(`Delete "${name}" from Pole Schedule ${k}?`)) return;
 
         sched.materials.splice(mIdx, 1);
 
@@ -2420,7 +2420,7 @@ window.PoleScheduleModule = {
             return;
         }
         const count = defaultPoleSchedules[k].materials ? defaultPoleSchedules[k].materials.length : 0;
-        if (!confirm('Kya aap Pole Schedule ' + k + ' ko official default master data se reset karna chahte hain?\n\n(Total ' + count + ' items load honge)')) return;
+        if (!confirm('Reset Pole Schedule ' + k + ' to the official default master data?\n\n(Total ' + count + ' items will be loaded.)')) return;
         if (!this.poleSchedules) this.poleSchedules = {};
         this.poleSchedules[k] = JSON.parse(JSON.stringify(defaultPoleSchedules[k]));
         if (typeof this.syncPoleScheduleToBillingAndReconciliation === 'function') {
@@ -2903,7 +2903,7 @@ window.PoleScheduleModule = {
         const cName = (s && s.contractorName) || this.selectedContractorName || 'Contractor';
         if (!item.itemCode || item.itemCode === 'N/A') return 'Click to map SAP code';
         if (this.isPoleScheduleItemUnissued(item)) {
-            return `⚠️ Stock Issue nahi hai! Contractor '${cName}' ko code [${item.itemCode}] pe koi material issue nahi hua hai (Reco Net Issue: 0). Click to edit SAP Code.`;
+            return `⚠️ No stock issued to contractor '${cName}' for code [${item.itemCode}] (Reconciliation Net Issue: 0). Click to edit the SAP code.`;
         }
         const codes = [];
         String(item.itemCode).split(/[,|\/]/).forEach(c => {
@@ -2938,7 +2938,7 @@ window.PoleScheduleModule = {
         if (this.isPoleScheduleItemUnissued(item) && Number(qty) > 0) {
             const s = this.getActiveContractorSapStock();
             const cName = (s && s.contractorName) || this.selectedContractorName || 'Contractor';
-            return `⚠️ Alert: Is item (${item.itemCode || ''}) ka stock contractor '${cName}' ko issue nahi hai! (Reco Net Issue: 0)`;
+            return `⚠️ No stock issued to contractor '${cName}' for item ${item.itemCode || ''} (Reconciliation Net Issue: 0).`;
         }
         if (this.isPoleScheduleConcreteItem(item)) {
             return '🧱 Auto-calculated Concreting from poles + HT Stay Sets (clamps excluded), Auger ' + this.selectedAugerSize + ' inch: ' + (qty || '0') + ' ' + (item.unit || '');
@@ -2947,7 +2947,7 @@ window.PoleScheduleModule = {
             const w = this.poleScheduleNutBoltUnitWeight(item);
             const n = parseFloat(qty) || 0;
             const kg = Math.round(n * w * 1000) / 1000;
-            return `🔩 Nut Bolt: ${n} Nos × ${w} kg/pc = ${kg} Kg (Activity Sheet me weight auto transfer hoga)`;
+            return `🔩 Nut Bolt: ${n} Nos × ${w} kg/pc = ${kg} Kg (Weight transfers to the Activity Sheet automatically)`;
         }
         return '';
     }

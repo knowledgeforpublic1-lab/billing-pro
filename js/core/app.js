@@ -187,7 +187,7 @@
                 template: `<span
                       class="logout-timer-chip"
                       :class="{ 'warning': session.inactivitySecondsLeft <= 60 && session.inactivitySecondsLeft > 20, 'danger': session.inactivitySecondsLeft <= 20 }"
-                      :title="'Inactivity Logout Timer: ' + format(session.inactivitySecondsLeft) + ' baki hai. ' + session.authIdleMinutes + ' minute tak koi mouse/keyboard movement na ho to kaam save karke logout ho jayega. Koi bhi kaam karne se timer reset ho jata hai.'">
+                      :title="'Inactivity Logout Timer: ' + format(session.inactivitySecondsLeft) + ' remaining. ' + session.authIdleMinutes + ' minutes without activity, your work will be saved and the session signed out. Activity resets this timer.'">
                     <span class="timer-icon">{{ session.inactivitySecondsLeft <= 20 ? '🚨' : (session.inactivitySecondsLeft <= 60 ? '⚠️' : '⏱️') }}</span>
                     <span class="timer-label">Logout in</span>
                     <span class="timer-value">{{ format(session.inactivitySecondsLeft) }}</span>
@@ -1462,7 +1462,7 @@
             },
             dailyProgressWhatsappShareUrl() {
                 const c = this.dailyProgressShareSelectedContractor || this.dailyProgressActiveContractor || {};
-                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today's work date (IST)\nLink: ${this.dailyProgressCurrentShareUrl}`;
+                const text = `*Daily Progress Entry Link*\nContractor: ${c.name || ''}\nOpens today\'s work date (IST)\nLink: ${this.dailyProgressCurrentShareUrl}`;
                 return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
             },
             dailyProgressReports() {
@@ -2663,7 +2663,7 @@
     allMethods.initializeWorkspace = async function() {
             const recoveryBillId = new URLSearchParams(window.location.search).get('billId');
             const recoveryLoaded = await this.loadFromStorage(recoveryBillId ? { dataId: recoveryBillId, forceServer: true, preserveLocalBackup: true } : undefined);
-            if (recoveryBillId && recoveryLoaded === false) throw new Error('Saved bill load nahi hua. Dobara try karein.');
+            if (recoveryBillId && recoveryLoaded === false) throw new Error('Unable to load the saved bill. Please try again.');
             if (recoveryBillId) {
                 this.selectedPoleScheduleKey = '907';
                 this.currentView = 'poleSchedule';
@@ -3058,7 +3058,7 @@
                     <div style="font-size: 2.8rem; margin-bottom: 12px;">🛡️</div>
                     <h2 style="font-size: 1.4rem; margin-bottom: 8px; color: #f87171; font-weight: 800;">Billing Pro — Safety Recovery</h2>
                     <p style="font-size: 0.92rem; color: #94a3b8; line-height: 1.5; margin-bottom: 16px;">
-                        Ek error ki wajah se page load nahi ho saka. Screen black hone se bacha li gayi hai.
+                        The page could not load because an error occurred. Reload the page to try again.
                     </p>
                     <div data-err style="font-size: 0.78rem; color: #fca5a5; background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); padding: 10px; border-radius: 6px; margin-bottom: 20px; word-break: break-all; font-family: monospace; text-align: left;"></div>
                     <div style="display: flex; gap: 12px; justify-content: center;">

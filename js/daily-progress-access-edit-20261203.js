@@ -56,7 +56,7 @@
                 }
             } catch (error) {
                 if (error && error.name === 'AbortError') return;
-                this.showToast('Locations load nahi hui: ' + error.message, 'Alert');
+                this.showToast('Unable to load locations: ' + error.message, 'Alert');
                 if ((!this.dailyProgressLocations || !this.dailyProgressLocations.length) && defaults.length) {
                     this.dailyProgressLocations = [...defaults];
                 }
@@ -100,7 +100,7 @@
         },
         async onDailyProgressContractorChange(cid) {
             if (this.dailyProgressBusy) return;
-            if (cid !== this.dailyProgressContractorId && this.dailyProgressExportDirtyDates?.length) return this.showToast('Sheet ke pending edits pehle Done / Save se save karein.', 'Alert');
+            if (cid !== this.dailyProgressContractorId && this.dailyProgressExportDirtyDates?.length) return this.showToast('Save pending sheet edits using Done / Save first.', 'Alert');
             const previous = this.dailyProgressContractorId;
             if (previous !== cid) {
                 // Cancel any in-flight contractor/location/stock/report requests immediately
@@ -142,7 +142,7 @@
                     ]);
                     if (signal?.aborted || seq !== this._dpContractorSeq || wanted !== this.dailyProgressContractorId) return;
                     if (typeof this.updateTaskProgress === 'function') {
-                        this.updateTaskProgress(70, 'Selected date ki entry load ho rahi hai...');
+                        this.updateTaskProgress(70, 'Loading the selected date\'s entry...');
                     }
                     if (!this.dailyProgressDirty) {
                         await this.loadDailyProgressReportForDate(this.dailyProgressDate, signal);
@@ -152,7 +152,7 @@
                     this._dpStockMemo = null;
                     this._dpMemo = null;
                     if (typeof this.updateTaskProgress === 'function') {
-                        this.updateTaskProgress(95, 'Sheet render ho rahi hai...');
+                        this.updateTaskProgress(95, 'Preparing the sheet...');
                     }
                     if (typeof this.$nextTick === 'function') await this.$nextTick();
                     if (seq === this._dpContractorSeq && wanted === this.dailyProgressContractorId) {
@@ -162,7 +162,7 @@
                 } catch (error) {
                     if (error && error.name === 'AbortError') return;
                     if (seq === this._dpContractorSeq && wanted === this.dailyProgressContractorId) {
-                        this.dailyProgressLoadError = error.message || 'Contractor data load nahi ho saka.';
+                        this.dailyProgressLoadError = error.message || 'Unable to load contractor data.';
                         this.dailyProgressLoading = false;
                         if (typeof this.finishTaskProgress === 'function') this.finishTaskProgress();
                     }
@@ -207,21 +207,21 @@
                 if (typeof this.finishTaskProgress === 'function') this.finishTaskProgress();
             } catch (error) {
                 if (error && error.name === 'AbortError') return;
-                this.dailyProgressLoadError = error.message || 'Retry failed. Internet/server check karein.';
+                this.dailyProgressLoadError = error.message || 'Retry failed. Check your connection and server availability.';
                 this.dailyProgressLoading = false;
                 if (typeof this.finishTaskProgress === 'function') this.finishTaskProgress();
             }
         },
         async changeDailyProgressLocation(id) {
             if (this.dailyProgressBusy || this._dpPendingSave) return;
-            if (id !== this.dailyProgressLocationId && this.dailyProgressExportDirtyDates?.length) return this.showToast('Sheet ke pending edits pehle Done / Save se save karein.', 'Alert');
-            if (this.dailyProgressDirty && !confirm('Unsaved changes chhodkar location badlein?')) return;
+            if (id !== this.dailyProgressLocationId && this.dailyProgressExportDirtyDates?.length) return this.showToast('Save pending sheet edits using Done / Save first.', 'Alert');
+            if (this.dailyProgressDirty && !confirm('Discard unsaved changes and switch location?')) return;
             this.dailyProgressLocationId = id;
             if (this.syncDailyProgressFiltersFromLocation) {
                 this.syncDailyProgressFiltersFromLocation(id);
             }
             if (typeof this.startTaskProgress === 'function') {
-                this.startTaskProgress('Loading Location Data', 'Entry aur history load ho rahi hai...', 35);
+                this.startTaskProgress('Loading Location Data', 'Loading entry and history...', 35);
             }
             try {
                 await Promise.all([
@@ -237,7 +237,7 @@
             return this.runDailyProgressAdmin(async () => {
                 const name = String(this.dailyProgressNewLocation || '').trim();
                 if (!name || !this.dailyProgressContractorId) throw new Error('Contractor aur location name chahiye.');
-                if (this.dailyProgressDirty || this._dpPendingSave) throw new Error('Pending entry pehle save karein.');
+                if (this.dailyProgressDirty || this._dpPendingSave) throw new Error('Save the pending entry first.');
                 const response = await this.dailyProgressRequest('locations', { contractorId: this.dailyProgressContractorId, name });
                 await this.loadDailyProgressLocations();
                 this.dailyProgressNewLocation = '';
@@ -246,13 +246,13 @@
         },
         manageDailyProgressLocation(action, allDates = false) {
             return this.runDailyProgressAdmin(async () => {
-                if (!this.dailyProgressLocationId) throw new Error('Pehle location select karein.');
-                if (this.dailyProgressBusy || this._dpPendingSave) throw new Error('Pending save pehle complete karein.');
+                if (!this.dailyProgressLocationId) throw new Error('Select a location first.');
+                if (this.dailyProgressBusy || this._dpPendingSave) throw new Error('Complete the pending save first.');
                 const label = this.dailyProgressLocationName();
                 const cid = this.dailyProgressContractorId, locationId = this.dailyProgressLocationKey(this.dailyProgressLocationId);
                 const count = (this.dailyProgressData.reports || []).filter(r => r.contractorId === this.dailyProgressContractorId && this.dailyProgressLocationKey(r.locationId) === this.dailyProgressLocationKey(this.dailyProgressLocationId)).length;
                 const scope = allDates ? `ALL ${count} saved dates` : this.dailyProgressDate;
-                if (!confirm(`${label} — ${scope}: ${action === 'reset' ? 'quantities, manpower aur remarks reset' : 'saved progress delete'} karein? Unsaved changes bhi hat jayengi.`)) return;
+                if (!confirm(`${label} — ${scope}: ${action === 'reset' ? 'reset quantities, manpower and remarks' : 'delete saved progress'}? Unsaved changes will also be removed.`)) return;
                 this.invalidateDailyProgressReads();
                 this.dailyProgressBusy = true;
                 let failure;
@@ -273,16 +273,16 @@
                 await this.syncDailyProgressCloudData(true);
                 await this.refreshDailyProgressStatus(false);
                 if (failure) throw failure;
-                this.showToast('Selected location ka progress ' + (action === 'reset' ? 'reset' : 'delete') + ' ho gaya.', 'Check');
+                this.showToast('Progress for the selected location was ' + (action === 'reset' ? 'reset' : 'delete') + ' successfully.', 'Check');
             });
         },
         deleteDailyProgressHistoryRow(row) {
             if (!row || !row.contractorId || !row.date) return;
             return this.runDailyProgressAdmin(async () => {
-                if (this.dailyProgressBusy || this._dpPendingSave) throw new Error('Pending save pehle complete karein.');
+                if (this.dailyProgressBusy || this._dpPendingSave) throw new Error('Complete the pending save first.');
                 const cid = row.contractorId;
                 const locationId = this.dailyProgressLocationKey(row.locationId);
-                if (!confirm(`${row.contractorName} · ${row.feederName} (${row.date}) ka data permanently delete karein?`)) return;
+                if (!confirm(`Permanently delete data for ${row.contractorName} · ${row.feederName} (${row.date})?`)) return;
                 this.invalidateDailyProgressReads();
                 this.dailyProgressBusy = true;
                 if (typeof this.startTaskProgress === 'function') this.startTaskProgress('Deleting Entry...', `${row.contractorName} · ${row.date}`, 30);
@@ -309,7 +309,7 @@
                     this.dailyProgressBusy = false;
                     if (typeof this.finishTaskProgress === 'function') this.finishTaskProgress();
                 }
-                this.showToast(`${row.date} (${row.contractorName}) ka data delete ho gaya.`, 'Check');
+                this.showToast(`Data for ${row.date} (${row.contractorName}) was deleted.`, 'Check');
             });
         },
         isDailyProgressHistorySelected(key) {
@@ -333,12 +333,12 @@
             const selectedSet = new Set(this.dailyProgressHistorySelectedKeys || []);
             const targets = (this.dailyProgressHistoryRows || []).filter(r => selectedSet.has(r.key));
             if (!targets.length) {
-                this.showToast('Pehle delete karne ke liye entries select karein.', 'Alert');
+                this.showToast('Select entries to delete first.', 'Alert');
                 return;
             }
             return this.runDailyProgressAdmin(async () => {
-                if (this.dailyProgressBusy || this._dpPendingSave) throw new Error('Pending save pehle complete karein.');
-                if (!confirm(`Selected ${targets.length} entries ko permanently delete karein?`)) return;
+                if (this.dailyProgressBusy || this._dpPendingSave) throw new Error('Complete the pending save first.');
+                if (!confirm(`Permanently delete the ${targets.length} selected entries?`)) return;
                 this.invalidateDailyProgressReads();
                 this.dailyProgressBusy = true;
                 if (typeof this.startTaskProgress === 'function') this.startTaskProgress('Deleting Selected Entries', `0 / ${targets.length} deleted...`, 5);
@@ -407,8 +407,8 @@
         },
         startDailyProgressLocationEntry() {
             return this.runDailyProgressAdmin(async () => {
-                if (!this.dailyProgressLocationId) throw new Error('Pehle location select karein.');
-                if (this.dailyProgressBusy || this._dpPendingSave) throw new Error('Pending save pehle complete karein.');
+                if (!this.dailyProgressLocationId) throw new Error('Select a location first.');
+                if (this.dailyProgressBusy || this._dpPendingSave) throw new Error('Complete the pending save first.');
                 const cid = this.dailyProgressContractorId, date = this.dailyProgressDate, locationId = this.dailyProgressLocationKey(this.dailyProgressLocationId);
                 this.invalidateDailyProgressReads();
                 this.dailyProgressBusy = true;
@@ -416,7 +416,7 @@
                     const status = await this.dailyProgressRequest('report?contractorId=' + encodeURIComponent(cid) + '&date=' + encodeURIComponent(date));
                     if (cid !== this.dailyProgressContractorId || date !== this.dailyProgressDate || locationId !== this.dailyProgressLocationKey(this.dailyProgressLocationId)) return;
                     if (status.state === 'final') {
-                        if (!confirm(`${this.dailyProgressLocationName()} — ${date}: saved entry reopen karke edit karein?`)) return;
+                        if (!confirm(`${this.dailyProgressLocationName()} — ${date}: reopen this saved entry for editing?`)) return;
                         await this.dailyProgressRequest('reopen', { contractorId: cid, date, locationId });
                     }
                 } finally { this.dailyProgressBusy = false; }
@@ -492,7 +492,7 @@
                 this.dailyProgressWorkerForm = { name: '', email: '', mobile: '', username: '', password: '', contractorIds: [this.dailyProgressContractorId], reset: false };
                 await this.loadDailyProgressLoginsAndHistory();
                 this.collapseDailyProgressWorker(form.username);
-                this.showToast(form.permissionsOnly ? 'Contractors updated. User Refresh Contractors dabakar nayi list dekh sakta hai.' : 'Worker login saved.', 'Check');
+                this.showToast(form.permissionsOnly ? 'Contractors updated. The user can select Refresh Contractors to see the new list.' : 'Worker login saved.', 'Check');
             });
         },
         resetDailyProgressWorker(user) {
@@ -519,7 +519,7 @@
         },
         disableDailyProgressWorker(user) {
             return this.runDailyProgressAdmin(async () => {
-                if (!confirm(user.name + ' ka login disable karein?')) return;
+                if (!confirm(user.name + ': disable this login?')) return;
                 await this.dailyProgressRequest('workers/disable', { username: user.username });
                 await this.loadDailyProgressLoginsAndHistory();
                 this.collapseDailyProgressWorker(user.username);
@@ -527,7 +527,7 @@
         },
         deleteDailyProgressWorker(user) {
             return this.runDailyProgressAdmin(async () => {
-                if (!confirm(`Kya aap ${user.name} (${user.username}) ka login permanently DELETE karna chahte hain?\nIs user ka account poori tarah delete ho jayega.`)) return;
+                if (!confirm(`Permanently DELETE the login for ${user.name} (${user.username})?\nThis user account will be deleted.`)) return;
                 await this.dailyProgressRequest('workers/delete', { username: user.username });
                 await this.loadDailyProgressLoginsAndHistory();
             });
@@ -651,7 +651,7 @@
             this.dailyProgressLoadError = '';
             this.dailyProgressStockReady = false;
             if (typeof this.startTaskProgress === 'function') {
-                this.startTaskProgress('Loading Daily Progress', 'Local & master data load ho raha hai...', 15);
+                this.startTaskProgress('Loading Daily Progress', 'Loading local and master data...', 15);
             }
             try {
                 const serverData = this.dailyProgressRequest('data');
@@ -662,7 +662,7 @@
                 catch (e) { this.showToast(e.message, 'Alert'); }
                 try {
                     if (typeof this.updateTaskProgress === 'function') {
-                        this.updateTaskProgress(35, 'Contractor stock & server data load ho raha hai...');
+                        this.updateTaskProgress(35, 'Loading contractor stock and server data...');
                     }
                     const [response] = await Promise.all([
                         serverData,
@@ -689,7 +689,7 @@
                         this.ensureDailyProgressStockReady()
                     ]);
                     if (typeof this.updateTaskProgress === 'function') {
-                        this.updateTaskProgress(90, 'Selected entry ready ho rahi hai...');
+                        this.updateTaskProgress(90, 'Preparing the selected entry...');
                     }
                     if (!this.dailyProgressDirty) {
                         await this.loadDailyProgressReportForDate(this.dailyProgressDate);
@@ -698,12 +698,12 @@
                     this._dpStockMemo = null;
                     this._dpMemo = null;
                     if (typeof this.updateTaskProgress === 'function') {
-                        this.updateTaskProgress(95, 'Sheet render ho rahi hai...');
+                        this.updateTaskProgress(95, 'Preparing the sheet...');
                     }
                     if (typeof this.$nextTick === 'function') await this.$nextTick();
                 } catch (e) {
                     this.dailyProgressAccessMessage = e.message;
-                    this.dailyProgressLoadError = e.message || 'Data load nahi ho saka.';
+                    this.dailyProgressLoadError = e.message || 'Unable to load data.';
                 }
             } finally {
                 this.dailyProgressLoading = false;
@@ -739,7 +739,7 @@
         },
         async explainPendingDailyProgressSave() {
             if (!this._dpPendingSave) return;
-            this.showToast('Pending save pehle retry karein; contractor/date abhi change nahi hui.', 'Alert');
+            this.showToast('Retry the pending save first. The contractor and date have not changed.', 'Alert');
         },
         async refreshDailyProgressStatus(claim = false, signal) {
             const cid = this.dailyProgressContractorId, date = this.dailyProgressDate;
@@ -755,7 +755,7 @@
                 this.dailyProgressServerState = result;
                 if (!this.dailyProgressDirty) this._dpEditVersion = result.version;
                 this.dailyProgressLocked = !result.editable;
-                this.dailyProgressAccessMessage = result.state === 'final' ? 'Saved entry locked hai. Admin Reopen se edit kholein.' : result.occupied ? 'Koi aur is contractor/date ki entry kar raha hai. Entry read-only hai.' : result.editable ? 'Entry reserved for this session. Final Save ke baad lock lagega.' : 'Start entry dabakar reservation lein.';
+                this.dailyProgressAccessMessage = result.state === 'final' ? 'Saved entry locked. An administrator must reopen it for editing.' : result.occupied ? 'Another editor is working on this contractor and date. This entry is read-only.' : result.editable ? 'Entry reserved for this session. Final Save will lock it.' : 'Select Start entry to reserve it for editing.';
                 if (!this.dailyProgressDirty && result.report) {
                     const reports = this.dailyProgressData && this.dailyProgressData.reports;
                     if (Array.isArray(reports)) {
@@ -786,9 +786,9 @@
         },
         async saveDailyProgressReport() {
             if (this.dailyProgressBusy) return;
-            if (this.dailyProgressLocationId !== undefined && !this.dailyProgressLocationId) return this.showToast('Pehle location add ya select karein.', 'Alert');
+            if (this.dailyProgressLocationId !== undefined && !this.dailyProgressLocationId) return this.showToast('Add or select a location first.', 'Alert');
             const cid = this.dailyProgressContractorId, date = this.dailyProgressDate;
-            if (!cid || !date) return this.showToast('Contractor aur date select karein.', 'Alert');
+            if (!cid || !date) return this.showToast('Select a contractor and date.', 'Alert');
             if (this._dpSaveTimer) {
                 clearTimeout(this._dpSaveTimer);
                 this._dpSaveTimer = null;
@@ -798,15 +798,15 @@
             try {
                 if (!this._dpPendingSave) {
                     const status = await this.dailyProgressRequest('claim', { contractorId: cid, date });
-                    if (!status.editable) throw new Error(status.state === 'final' ? 'Entry locked hai. Admin se reopen karwayein.' : 'Koi aur entry kar raha hai.');
-                    if (this._dpEditVersion !== null && this._dpEditVersion !== undefined && status.version !== this._dpEditVersion) throw new Error('Newer draft mil gaya hai. Apni entries copy karke report reload karein; overwrite nahi kiya gaya.');
+                    if (!status.editable) throw new Error(status.state === 'final' ? 'Entry locked. Ask an administrator to reopen it.' : 'Another editor is working on this entry.');
+                    if (this._dpEditVersion !== null && this._dpEditVersion !== undefined && status.version !== this._dpEditVersion) throw new Error('A newer draft is available. Copy your edits and reload the report. No data was overwritten.');
                     this._dpPendingSave = {
                         contractorId: cid, date, locationId: this.dailyProgressLocationKey(this.dailyProgressLocationId), version: status.version, epoch: status.epoch, requestId: crypto.randomUUID(), final: true,
                         report: { quantities: { ...this.dailyProgressQuantities }, manpower: { ...this.dailyProgressManpower }, remarks: this.dailyProgressRemarks || '' }
                     };
                 }
                 const pending = this._dpPendingSave;
-                if (pending.contractorId !== cid || pending.date !== date || this.dailyProgressLocationKey(pending.locationId) !== this.dailyProgressLocationKey(this.dailyProgressLocationId)) throw new Error('Pehle pending report save retry karein.');
+                if (pending.contractorId !== cid || pending.date !== date || this.dailyProgressLocationKey(pending.locationId) !== this.dailyProgressLocationKey(this.dailyProgressLocationId)) throw new Error('Retry saving the pending report first.');
                 const saved = await this.dailyProgressRequest('report', pending);
                 const report = { ...pending.report, contractorId: cid, date, locationId: pending.locationId, locationName: this.dailyProgressLocationName(), version: saved.version, state: saved.state };
                 const rows = this.dailyProgressData.reports;
@@ -814,7 +814,7 @@
                 if (idx < 0) rows.push(report); else rows[idx] = report;
                 this._dpPendingSave = null;
                 this.dailyProgressDirty = false; this.dailyProgressVersion = saved.version; this.dailyProgressLocked = true;
-                try { await this.saveDailyProgressData(); } catch { this.showToast('Drive par saved hai; device cache save nahi hua.', 'Alert'); }
+                try { await this.saveDailyProgressData(); } catch { this.showToast('Saved to Drive. The device cache could not be saved.', 'Alert'); }
                 this.showToast('Google Drive par saved — entry locked.', 'Check');
             } catch (e) {
                 this.showToast(e.message + ' Changes pending hain.', 'Alert');
@@ -836,8 +836,8 @@
         createDailyProgressLink() {
             return this.runDailyProgressAdmin(async () => {
                 const c = this.dailyProgressActiveContractor;
-                if (!c) throw new Error('Contractor select karein.');
-                if (this.dailyProgressLinks.some(link => link.id === c.id) && !confirm('Naya link banane se purana link band ho jayega. Continue?')) return;
+                if (!c) throw new Error('Select a contractor.');
+                if (this.dailyProgressLinks.some(link => link.id === c.id) && !confirm('Creating a new link will disable the old link. Continue?')) return;
                 const result = await this.dailyProgressRequest('links', { contractor: c });
                 this.dailyProgressPublicLink = location.origin + '/daily-entry#link=' + result.token;
                 await this.refreshDailyProgressAccess();
@@ -857,7 +857,7 @@
             return this.runDailyProgressAdmin(async () => {
                 const cid = this.dailyProgressContractorId, date = this.dailyProgressDate;
                 const locationId = this.dailyProgressLocationKey(this.dailyProgressLocationId);
-                if (!confirm(`Selected contractor (${cid}) / date (${date}) ki entry ko unlock karein?`)) return;
+                if (!confirm(`Unlock the entry for contractor ${cid} on ${date}?`)) return;
                 await this.dailyProgressRequest('reopen', { contractorId: cid, date, locationId });
                 this.dailyProgressLocked = false;
                 const reports = this.dailyProgressData && this.dailyProgressData.reports;
@@ -867,7 +867,7 @@
                 }
                 await this.refreshDailyProgressStatus(false);
                 this.dailyProgressLocked = false;
-                this.showToast('✅ Entry unlocked! Ab changes save kiye ja sakte hain.', 'Check');
+                this.showToast('✅ Entry unlocked! Changes can now be saved.', 'Check');
             });
         },
         checkDailyProgressDrive() {
@@ -884,7 +884,7 @@
         },
         importDailyProgressHistory() {
             return this.runDailyProgressAdmin(async () => {
-                if (!confirm('Existing local/historical reports ko Drive mein import aur lock karein? Already saved cloud records overwrite nahi honge.')) return;
+                if (!confirm('Import and lock existing local/historical reports in Drive? Confirmed cloud records will not be overwritten.')) return;
                 this.dailyProgressBusy = true;
                 let count = 0;
                 try {

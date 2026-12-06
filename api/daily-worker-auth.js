@@ -31,7 +31,7 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
     const handler = fn => async (req, res) => {
         res.set('Cache-Control', 'no-store');
         try { await fn(req, res); }
-        catch (e) { res.status(e.status || 503).json({ success: false, error: e.status ? e.message : 'Entry service unavailable. Retry karein.' }); }
+        catch (e) { res.status(e.status || 503).json({ success: false, error: e.status ? e.message : 'Entry service unavailable. Please try again.' }); }
     };
 
     const { isAllowedOrigin } = require('./origin-check');
@@ -90,11 +90,11 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
         }
         const part = String(req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(COOKIE + '='));
         const token = part && part.slice(COOKIE.length + 1);
-        if (!/^[a-f0-9]{64}$/.test(token || '')) fail(401, 'Apne entry username/email aur password se login karein.');
+        if (!/^[a-f0-9]{64}$/.test(token || '')) fail(401, 'Sign in with your entry username or email and password.');
         const session = await read('dp_worker_session_' + hash(token));
-        if (!session || session.expiresAt <= now()) fail(401, 'Entry login expire ho gaya. Dobara login karein.');
+        if (!session || session.expiresAt <= now()) fail(401, 'Your entry session expired. Sign in again.');
         const user = await read(userKey(session.username));
-        if (!user || user.disabled || user.deleted || session.revision !== user.revision) fail(401, 'Entry login disabled ya password badal gaya hai.');
+        if (!user || user.disabled || user.deleted || session.revision !== user.revision) fail(401, 'This entry login is disabled or its password has changed.');
         return shareView(req, publicUser(user));
     }
 
@@ -367,7 +367,7 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
     async function disableUser(username) {
         if (typeof username !== 'string' || !/^[a-z0-9._-]{3,40}$/.test(username)) fail(400, 'Valid username required');
         await db.atomicDailyRecord(userKey(username), old => {
-            if (!old) fail(404, 'Login nahi mila.');
+            if (!old) fail(404, 'Login not found.');
             return { value: { ...old, disabled: true, revision: old.revision + 1 }, result: null };
         });
     }
@@ -387,7 +387,7 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
     async function deleteUser(username) {
         if (typeof username !== 'string' || !/^[a-z0-9._-]{3,40}$/.test(username)) fail(400, 'Valid username required');
         const user = await read(userKey(username));
-        if (!user) fail(404, 'Login nahi mila.');
+        if (!user) fail(404, 'Login not found.');
         if (user.email) {
             await db.atomicDailyRecord(emailIndexKey(user.email), () => ({ value: null, result: null }));
         }
@@ -424,7 +424,7 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
     }
 
     async function history(cid) {
-        if (typeof cid !== 'string' || !cid || cid.length > 150) fail(400, 'Contractor select karein.');
+        if (typeof cid !== 'string' || !cid || cid.length > 150) fail(400, 'Select a contractor.');
         return (await db.listDailyRecords('entry_event_' + hash(cid) + '_', { limit: 100 })).map(row => row.value).sort((a, b) => b.savedAt.localeCompare(a.savedAt)).slice(0, 100);
     }
 
@@ -455,15 +455,15 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
             const digest = hash(JSON.stringify({ quantities: incoming.quantities || {}, manpower: incoming.manpower || {}, remarks: incoming.remarks || '' }));
             const isFinal = incoming.final === true || incoming.state === 'final';
             const report = await db.atomicDailyRecord(controlKey(cid, date, locationId), old => {
-                if (!old && previous?.state === 'final' && actor.role !== 'admin') fail(423, 'Saved entry locked hai. Sirf Admin hi ise unlock kar sakta hai.');
+                if (!old && previous?.state === 'final' && actor.role !== 'admin') fail(423, 'Saved entry locked. Only an administrator can unlock it.');
                 if (old && actor.role !== 'admin' && (old.state === 'final' || old.fileId || old.leaseUntil > now() || old.operation?.until > now())) {
-                    fail(old.state === 'final' ? 423 : 409, 'Is date ki entry save hone ke baad lock ho chuki hai. Sirf Admin hi ise unlock kar sakta hai.');
+                    fail(old.state === 'final' ? 423 : 409, 'This date\'s saved entry is locked. Only an administrator can unlock it.');
                 }
                 if (old?.sharedDigest === digest && old.baseReport && !old.deleted) return { result: old.baseReport };
                 let base = newerReport(previous, legacy?.report);
                 if (old?.version > Number(base?.version || 0)) base = { version: old.version };
                 if (Number(incoming.version) !== Number(base && base.version || 0) + 1) {
-                    fail(409, 'Nayi entry pehle se saved hai. Apna draft safe rakhein aur latest report load karein.');
+                    fail(409, 'A newer entry is already saved. Retain your draft and load the latest report.');
                 }
                 const nextState = isFinal ? 'final' : (old?.state || 'open');
                 const next = {
@@ -482,7 +482,7 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
             return report;
         },
         async unlock(actor, cid, date, locationId) {
-            if (actor.role !== 'admin') fail(403, 'Sirf Admin hi saved entry ko unlock kar sakta hai.');
+            if (actor.role !== 'admin') fail(403, 'Only an administrator can unlock a saved entry.');
             if (typeof cid !== 'string' || !cid) fail(400, 'Contractor required.');
             if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) fail(400, 'Valid date required.');
             const lid = normalizeLocation(locationId);

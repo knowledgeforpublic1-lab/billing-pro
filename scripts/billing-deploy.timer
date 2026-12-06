@@ -1,0 +1,9 @@
+[Unit]
+Description=Check Billing Git releases every minute
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=60s
+RandomizedDelaySec=5s
+Unit=billing-deploy.service
+[Install]
+WantedBy=timers.target
