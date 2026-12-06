@@ -47,7 +47,7 @@ module.exports = function locations({ db }) {
             if (typeof cid !== 'string' || !cid || cid.length > 150) fail(400, 'Contractor required.');
             if (typeof rawName !== 'string') fail(400, 'Location name required.');
             const name = String(rawName || '').normalize('NFKC').trim().replace(/\s+/g, ' ');
-            if (!name || name.length > 120 || /[\u0000-\u001f\u007f]/.test(name)) fail(400, 'Location name 1–120 characters ka hona chahiye.');
+            if (!name || name.length > 120 || /[\u0000-\u001f\u007f]/.test(name)) fail(400, 'Location name must contain 1–120 characters.');
             const id = 'loc_' + hash(cid + '|' + name.toLowerCase()).slice(0, 24);
             return db.atomicDailyRecord(prefix(cid) + id, old => old ? { result: old } : {
                 value: { id, contractorId: cid, name, createdAt: new Date().toISOString(), createdBy: actor?.id || '' },

@@ -1638,7 +1638,7 @@
             },
             materialEntryIssue(item) {
                 return this.materialQuantityIssue(item, this.quantities) || (item.quantityFactors?.[item.id] === null
-                    ? `SAP ${item.code}: entry unit aur stock unit ${item.unit} must be verified by an administrator.` : '');
+                    ? `SAP ${item.code}: entry unit and stock unit ${item.unit} must be verified by an administrator.` : '');
             },
             getExportDayQty(itemId, date) {
                 const rep = this.getExportDayReport(date);

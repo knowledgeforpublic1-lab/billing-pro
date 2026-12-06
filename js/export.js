@@ -878,7 +878,7 @@ window.ExportModule = {
     async exportTaxInvoiceExcel() {
         const missing = this.getMissingInvoiceMeta();
         if (missing.length) {
-            this.showToast('⚠️ Note: Ye fields khali hain: ' + missing.join(', '), '⚠️');
+            this.showToast('⚠️ These fields are empty: ' + missing.join(', '), '⚠️');
         }
         this.showToast('Generating Tax Invoice & Added Activity Sheets...', '⏳');
 

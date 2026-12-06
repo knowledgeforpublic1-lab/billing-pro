@@ -110,7 +110,7 @@ async function sendDailyProgressAlert({ contractorName, feeder, date, report, sa
                 .map(it => `• <b>${it.name}:</b> ${it.qty} ${it.unit}`.trim())
                 .join('\n');
             if (enteredItems.length > 15) {
-                materialSection += `\n<i>...aur ${enteredItems.length - 15} items</i>`;
+                materialSection += `\n<i>...and ${enteredItems.length - 15} more items</i>`;
             }
         }
 

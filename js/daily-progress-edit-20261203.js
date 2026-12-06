@@ -1920,7 +1920,7 @@ window.DailyProgressModule = {
             try {
                 for (const dt of dates) {
                     const rep = this.getDailyProgressDayReport(dt);
-                    if (!rep) throw new Error(dt + ': Edited report missing. Changes pending hain.');
+                    if (!rep) throw new Error(dt + ': Edited report missing. Changes are pending.');
                     let status = await this.dailyProgressRequest('claim', { contractorId: cid, date: dt, locationId });
                     if (status && status.state === 'final') {
                         await this.dailyProgressRequest('reopen', { contractorId: cid, date: dt, locationId });
@@ -1970,7 +1970,7 @@ window.DailyProgressModule = {
                 if (dates.includes(this.dailyProgressDate)) {
                     this.loadDailyProgressReportForDate(this.dailyProgressDate);
                 }
-                this.showToast(`${saved} dates ke changes save ho gaye!`, 'Check');
+                this.showToast(`Changes saved for ${saved} dates.`, 'Check');
                 return true;
             } catch (error) {
                 this.dailyProgressExportSaveError = `${saved} / ${dates.length} dates saved. ${error.message || 'Save failed.'} Other changes are pending. Retry Save.`;

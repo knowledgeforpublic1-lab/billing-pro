@@ -273,7 +273,7 @@
                 if (id === this._activeMappingContractorId) {
                     this.mappingCloudStatus = current && current.dirty ? 'pending' : 'synced'; this.mappingCloudError = '';
                 }
-                if (!silent) this.showToast(window.BillingSharedMappingDefaults ? 'SAP mapping save ho gayi — sab naye bills ka default' : 'Is contractor ki SAP mapping save ho gayi', '✅');
+                if (!silent) this.showToast(window.BillingSharedMappingDefaults ? 'SAP mapping saved as the default for new bills.' : 'SAP mapping saved for this contractor.', '✅');
                 return true;
             } catch (e) {
                 const reason = e.name === 'TimeoutError' || e.name === 'AbortError' ? 'Server timeout. Retry the save.' : String(e.message || 'Network unavailable').slice(0, 180);

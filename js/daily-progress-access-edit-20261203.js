@@ -236,7 +236,7 @@
         addDailyProgressLocation() {
             return this.runDailyProgressAdmin(async () => {
                 const name = String(this.dailyProgressNewLocation || '').trim();
-                if (!name || !this.dailyProgressContractorId) throw new Error('Contractor aur location name chahiye.');
+                if (!name || !this.dailyProgressContractorId) throw new Error('A contractor and location name are required.');
                 if (this.dailyProgressDirty || this._dpPendingSave) throw new Error('Save the pending entry first.');
                 const response = await this.dailyProgressRequest('locations', { contractorId: this.dailyProgressContractorId, name });
                 await this.loadDailyProgressLocations();
@@ -817,7 +817,7 @@
                 try { await this.saveDailyProgressData(); } catch { this.showToast('Saved to Drive. The device cache could not be saved.', 'Alert'); }
                 this.showToast('Google Drive par saved — entry locked.', 'Check');
             } catch (e) {
-                this.showToast(e.message + ' Changes pending hain.', 'Alert');
+                this.showToast(e.message + ' Changes are pending.', 'Alert');
                 if ([400, 409, 423].includes(e.status)) this._dpPendingSave = null;
             } finally { this.dailyProgressBusy = false; }
         },
@@ -873,7 +873,7 @@
         checkDailyProgressDrive() {
             return this.runDailyProgressAdmin(async () => {
                 await this.dailyProgressRequest('storage-check', {});
-                this.showToast('Google Drive folder aur write permission verified.', 'Check');
+                this.showToast('Google Drive folder and write permission verified.', 'Check');
             });
         },
         showDailyProgressAudit() {
@@ -900,7 +900,7 @@
             return this.runDailyProgressAdmin(async () => {
                 const value = this.dailyProgressNewIssue;
                 const quantity = Number(value.quantity);
-                if (!value.itemId || !Number.isFinite(quantity) || quantity <= 0 || !this.dailyProgressContractorId) throw new Error('Valid material, contractor aur positive quantity chahiye.');
+                if (!value.itemId || !Number.isFinite(quantity) || quantity <= 0 || !this.dailyProgressContractorId) throw new Error('Select a material and contractor, and enter a positive quantity.');
                 const issue = { id: 'iss_' + crypto.randomUUID(), contractorId: this.dailyProgressContractorId, date: value.date || this.dailyProgressDate, itemId: String(value.itemId), quantity, reference: value.reference || '' };
                 await this.dailyProgressRequest('auxiliary', { kind: 'issue', value: issue });
                 if (!this.dailyProgressData.issues) this.dailyProgressData.issues = [];

@@ -1043,7 +1043,7 @@ window.SyncModule = {
         const ok = confirm(`Permanently DELETE these ${count} bills from the database?\n\nThis action cannot be undone.`);
         if (!ok) return;
 
-        this.showToast(`${count} bills delete ho rahe hain...`, '⏳');
+        this.showToast(`Deleting ${count} bills...`, '⏳');
         this._isLoading = true;
         let deletedCount = 0;
         let hadActive = false;
