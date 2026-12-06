@@ -57,12 +57,14 @@ def deploy(auto=False, ref='master'):
     logpath=STATE/('deploy-'+time.strftime('%Y%m%d-%H%M%S')+'.log')
     audit='billing-pro-audit:'+sha[:12];image='billing-pro-release:'+sha[:12]
     base=['docker','build','--build-arg','NODE_OPTIONS=--max-old-space-size=192','--label',LABEL,'--label','com.billingpro.release='+sha,'-f',str(ROOT/'Dockerfile.vps')]
+    reuse_verified = previous.get('release') == sha and current['Config'].get('Labels',{}).get('com.billingpro.release') == sha
     with logpath.open('w') as log:
         print('Building and testing release',sha[:12],flush=True)
-        run(*base,'--build-arg','BILLING_INCLUDE_DEV=1','-t',audit,str(ROOT),stdout=log,stderr=subprocess.STDOUT)
-        run('docker','run','--rm','--memory','384m','--cpus','0.5','-e','NODE_ENV=test','-v',str(ROOT/'test')+':/app/test:ro',audit,'npm','test',stdout=log,stderr=subprocess.STDOUT)
-        run(*base,'-t',image,str(ROOT),stdout=log,stderr=subprocess.STDOUT)
-        run('docker','run','--rm','--memory','256m',image,'npm','audit','--omit=dev','--audit-level=moderate','--fetch-timeout=15000','--fetch-retries=0',stdout=log,stderr=subprocess.STDOUT)
+        if not reuse_verified:
+            run(*base,'--build-arg','BILLING_INCLUDE_DEV=1','-t',audit,str(ROOT),stdout=log,stderr=subprocess.STDOUT)
+            run('docker','run','--rm','--memory','384m','--cpus','0.5','-e','NODE_ENV=test','-v',str(ROOT/'test')+':/app/test:ro',audit,'npm','test',stdout=log,stderr=subprocess.STDOUT)
+            run(*base,'-t',image,str(ROOT),stdout=log,stderr=subprocess.STDOUT)
+            run('docker','run','--rm','--memory','256m',image,'npm','audit','--omit=dev','--audit-level=moderate','--fetch-timeout=15000','--fetch-retries=0',stdout=log,stderr=subprocess.STDOUT)
     candidate='billing-pro-candidate-'+sha[:12]
     rollback='billing-pro-rollback-'+time.strftime('%Y%m%d-%H%M%S')
     created=False;switched=False;renamed_old=False
