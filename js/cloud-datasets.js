@@ -31,12 +31,32 @@
             global.document.body.appendChild(card); notices.set(key, card);
         }
         card.firstChild.textContent = (key === 'stockMaster' ? 'Stock' : 'Previous reconciliation') + ': ' + message;
+        card.querySelectorAll('button').forEach(button => button.remove());
         card.style.background = success ? '#ecfdf3' : '#fff9e8';
         card.style.borderColor = success ? '#16803b' : '#b38d41';
         if (success && global.setTimeout) noticeTimers.set(key, global.setTimeout(() => dismiss(key), 8000));
     }
-    function pendingNotice(key, cached) {
-        if (saving.has(key)) notice(key, 'Uploading to cloud. Please keep this page open until save is confirmed.');
+    function pendingNotice(key, cached, failed = false) {
+        if (saving.has(key) && !failed) notice(key, 'Uploading to cloud. Please keep this page open until save is confirmed.');
+        else if (/Admin verification required/i.test(cached.errorMessage || '')) {
+            notice(key, 'Upload pending hai. Admin verify karke saved local copy retry karein.');
+            const card = notices.get(key);
+            if (!card) return;
+            const button = global.document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Verify & Retry';
+            button.onclick = () => {
+                const retry = () => resolve(key, 'retry').catch(error => {
+                    pendingNotice(key, { ...cached, errorMessage: error.message });
+                });
+                if (typeof global.vm?.checkAdminAccess !== 'function') {
+                    notice(key, 'Application load hone dein, phir page refresh karke retry karein. Local copy safe hai.');
+                    return;
+                }
+                if (global.vm.checkAdminAccess(retry)) return retry();
+            };
+            card.appendChild(button);
+        }
         else notice(key, 'Update nahi hua. ' + (cached.errorMessage || 'Previous upload is not confirmed.') + ' Local copy safe hai; file dobara upload karein.');
     }
     function dismiss(key) {
@@ -132,7 +152,12 @@
             await update(key, current => current?.pending && current.operationId === operationId
                 ? { ...current, errorMessage: error.message, errorStatus: error.status || null } : undefined).catch(() => {});
             const pending = await global.BillingStorage.getItemAsync(localKey(key));
-            if (pending?.pending && pending.operationId === operationId) notice(key, 'Update nahi hua. ' + error.message + ' Local copy safe hai; file dobara upload karein.');
+            if (pending?.pending && pending.operationId === operationId) {
+                // The failed operation is no longer uploading; expose recovery now.
+                if (/Admin verification required/i.test(error.message)) {
+                    pendingNotice(key, pending, true);
+                } else notice(key, 'Update nahi hua. ' + error.message + ' Local copy safe hai; file dobara upload karein.');
+            }
             throw error;
         } finally {
             const remaining = saving.get(key) - 1;

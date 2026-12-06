@@ -9,7 +9,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 require('dotenv').config();
 const db = require('./db');
-const { readDailyProgressData, reportKey, locationId: normalizeLocation } = require('./daily-progress-data');
+const { readDailyProgressData, reportKey, locationId: normalizeLocation, canonicalContractorId } = require('./daily-progress-data');
 const auth = require('./auth')({ db, config: require('./auth-settings') });
 const workers = require('./daily-worker-auth')({ db, auth });
 
@@ -103,7 +103,7 @@ app.use('/js/data', (req, res, next) => { res.set('Cache-Control', 'private, max
 app.get('/js/data/default-feeders.js', (req, res) => res.sendFile(require('path').join(__dirname, '../js/data/default-feeders.js')));
 app.use('/api/auth', auth.router);
 app.use(['/api', '/js/data'], (req, res, next) => {
-    if (req.path === '/health' || req.path === '/daily-progress/data' || req.path === '/daily-progress' || req.path === '/telegram/webhook') {
+    if (req.path === '/health' || req.path === '/daily-progress/data' || req.path === '/daily-progress' || req.path === '/daily-progress/export-data' || req.path === '/daily-progress/template' || req.path === '/telegram/webhook') {
         return next();
     }
     return auth.middleware(req, res, next);
@@ -276,8 +276,8 @@ app.get('/api/storage/business', requireApiKey, async (req, res) => {
         const isMongo = db.getProvider && db.getProvider() === 'mongodb';
         if (!isMongo && (!db.storageRouted || !await db.storageRouted('master', key))) return res.status(404).json({ success: false, error: 'Business cloud storage disabled' });
         const record = await db.getDefaultConfig(key);
-        if (isMongo && record) {
-            res.set('x-billing-storage-versions', JSON.stringify({ ['master:' + key]: { v: 1, s: record.updatedAt || null } }));
+        if (isMongo) {
+            res.set('x-billing-storage-versions', JSON.stringify(require('./storage-http').businessVersions(key, record)));
         }
         res.set('Cache-Control', 'no-store').json({ success: true, data: record?.data || null });
     } catch (error) { res.status(error.status || 503).json({ success: false, error: error.message }); }
@@ -290,13 +290,16 @@ app.post('/api/storage/business', requireApiKey, auth.requireAdmin, writeLimiter
         const isMongo = db.getProvider && db.getProvider() === 'mongodb';
         if (!isMongo && (!db.storageRouted || !await db.storageRouted('master', key))) return res.status(404).json({ success: false, error: 'Business cloud storage disabled' });
         await db.saveDefaultConfig(key, data);
+        if (isMongo) res.set('x-billing-storage-versions', JSON.stringify(require('./storage-http').businessVersions(key, await db.getDefaultConfig(key))));
         if (key === 'stockMaster' && dailyProgress && typeof dailyProgress.invalidateStockCache === 'function') {
             dailyProgress.invalidateStockCache();
         }
         res.json({ success: true });
     } catch (error) { res.status(error.status || 503).json({ success: false, error: error.message }); }
 });
-app.get('/api/daily-progress/template', (req, res) => {
+app.get('/api/daily-progress/template', async (req, res) => {
+    try { await workers.principal(req); }
+    catch (error) { return res.status(error.status || 503).json({ success: false, error: 'Login required' }); }
     const fs = require('node:fs');
     const path = require('node:path');
     const primary = path.join(__dirname, '../templates/Excel xport formate.xlsx');
@@ -1029,7 +1032,7 @@ app.get('/api/daily-progress/data', async (req, res) => {
             data = dailyProgress.filterDataByQuery(data, req.query);
         }
         if (actor.role !== 'admin') {
-            const allowed = cid => workers.hasContractorPermission(actor, cid);
+            const allowed = cid => workers.hasContractorPermission(actor, cid) || workers.hasContractorPermission(actor, canonicalContractorId(cid));
             data.contractors = data.contractors.filter(row => allowed(row.id)).map(({ id, name, project, feeder, engineer }) => ({ id, name, project, feeder, engineer }));
             data.reports = data.reports.filter(row => allowed(row.contractorId));
             data.reportStates = (data.reportStates || []).filter(row => allowed(row.contractorId));
@@ -1055,7 +1058,7 @@ app.get('/api/daily-progress/export-data', async (req, res) => {
             locationId: req.query.locationId
         });
         if (actor.role !== 'admin') {
-            const allowed = cid => workers.hasContractorPermission(actor, cid);
+            const allowed = cid => workers.hasContractorPermission(actor, cid) || workers.hasContractorPermission(actor, canonicalContractorId(cid));
             result.reports = (result.reports || []).filter(row => allowed(row.contractorId));
             result.issues = (result.issues || []).filter(row => allowed(row.contractorId));
             result.count = result.reports.length;

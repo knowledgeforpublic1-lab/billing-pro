@@ -100,6 +100,7 @@
         },
         async onDailyProgressContractorChange(cid) {
             if (this.dailyProgressBusy) return;
+            if (cid !== this.dailyProgressContractorId && this.dailyProgressExportDirtyDates?.length) return this.showToast('Sheet ke pending edits pehle Done / Save se save karein.', 'Alert');
             const previous = this.dailyProgressContractorId;
             if (previous !== cid) {
                 // Cancel any in-flight contractor/location/stock/report requests immediately
@@ -213,6 +214,7 @@
         },
         async changeDailyProgressLocation(id) {
             if (this.dailyProgressBusy || this._dpPendingSave) return;
+            if (id !== this.dailyProgressLocationId && this.dailyProgressExportDirtyDates?.length) return this.showToast('Sheet ke pending edits pehle Done / Save se save karein.', 'Alert');
             if (this.dailyProgressDirty && !confirm('Unsaved changes chhodkar location badlein?')) return;
             this.dailyProgressLocationId = id;
             if (this.syncDailyProgressFiltersFromLocation) {
@@ -589,13 +591,13 @@
             return result;
         },
         async syncDailyProgressCloudData(silent = false) {
-            if (this.dailyProgressDirty || this.dailyProgressBusy || this._dpPendingSave || this._dpCloudRefreshing) return false;
+            if (this.dailyProgressDirty || this.dailyProgressExportEditMode || this.dailyProgressExportDirtyDates?.length || this.dailyProgressBusy || this._dpPendingSave || this._dpCloudRefreshing) return false;
             this._dpCloudRefreshing = true;
             const epoch = this._dpDataEpoch || 0;
             try {
-                const response = await this.dailyProgressRequest('data');
+                const response = await this.dailyProgressRequest('data?fresh=1');
                 // An edit may have started while the network request was running.
-                if (this.dailyProgressDirty || this.dailyProgressBusy || this._dpPendingSave || !response.data || epoch !== (this._dpDataEpoch || 0)) return false;
+                if (this.dailyProgressDirty || this.dailyProgressExportEditMode || this.dailyProgressExportDirtyDates?.length || this.dailyProgressBusy || this._dpPendingSave || !response.data || epoch !== (this._dpDataEpoch || 0)) return false;
                 const local = this.dailyProgressData || { contractors: [], reports: [], issues: [] };
                 const merged = this.mergeDailyProgressData(local, response.data);
                 // The aggregate endpoint includes both share-page and Drive reports.
@@ -652,14 +654,18 @@
                 this.startTaskProgress('Loading Daily Progress', 'Local & master data load ho raha hai...', 15);
             }
             try {
-                try { await originalInit.call(this); }
+                const serverData = this.dailyProgressRequest('data');
+                // Share this response with the base initializer instead of loading
+                // the full register twice in consecutive requests.
+                const initialCloudData = serverData.then(response => response.data || null).catch(() => null);
+                try { await originalInit.call(this, { cloudDataPromise: initialCloudData }); }
                 catch (e) { this.showToast(e.message, 'Alert'); }
                 try {
                     if (typeof this.updateTaskProgress === 'function') {
                         this.updateTaskProgress(35, 'Contractor stock & server data load ho raha hai...');
                     }
                     const [response] = await Promise.all([
-                        this.dailyProgressRequest('data'),
+                        serverData,
                         this.ensureDailyProgressStockReady()
                     ]);
                     if (response.data) {
@@ -706,6 +712,9 @@
             if (!this._dpStatusTimer) this._dpStatusTimer = setInterval(() => {
                 if (typeof document !== 'undefined' && document.hidden) return;
                 if (this.currentView === 'dailyProgress' && !this.dailyProgressBusy) {
+                    if (!this.dailyProgressDirty && !this._dpPendingSave && !this.dailyProgressLoading) {
+                        this.syncDailyProgressCloudData(true).catch(() => {});
+                    }
                     if (this.dailyProgressServerState?.editable && Date.now() - (this._dpLastInput || 0) < 30000) {
                         this.dailyProgressRequest('heartbeat', { contractorId: this.dailyProgressContractorId, date: this.dailyProgressDate }).catch(() => {});
                         this.refreshDailyProgressStatus(false);
@@ -736,13 +745,13 @@
             const cid = this.dailyProgressContractorId, date = this.dailyProgressDate;
             const locationId = this.dailyProgressLocationKey(this.dailyProgressLocationId);
             if (this.dailyProgressLocationId !== undefined && !this.dailyProgressLocationId) return;
-            if (!cid || !date || this.dailyProgressBusy) return;
+            if (!cid || !date || this.dailyProgressBusy || this.dailyProgressExportEditMode || this.dailyProgressExportDirtyDates?.length) return;
             const requestSeq = this._dpStatusSeq = (this._dpStatusSeq || 0) + 1;
             try {
                 const result = claim
                     ? await this.dailyProgressRequest('claim', { contractorId: cid, date }, signal)
                     : await this.dailyProgressRequest('report?contractorId=' + encodeURIComponent(cid) + '&date=' + encodeURIComponent(date), undefined, signal);
-                if (signal?.aborted || cid !== this.dailyProgressContractorId || date !== this.dailyProgressDate || locationId !== this.dailyProgressLocationKey(this.dailyProgressLocationId) || this.dailyProgressBusy || requestSeq !== this._dpStatusSeq) return;
+                if (signal?.aborted || cid !== this.dailyProgressContractorId || date !== this.dailyProgressDate || locationId !== this.dailyProgressLocationKey(this.dailyProgressLocationId) || this.dailyProgressBusy || this.dailyProgressExportEditMode || this.dailyProgressExportDirtyDates?.length || requestSeq !== this._dpStatusSeq) return;
                 this.dailyProgressServerState = result;
                 if (!this.dailyProgressDirty) this._dpEditVersion = result.version;
                 this.dailyProgressLocked = !result.editable;

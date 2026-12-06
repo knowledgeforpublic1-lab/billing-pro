@@ -85,7 +85,13 @@ window.SyncModule = {
         }
     },
     async deleteBillFromCloud(dataId) {
+        const wasLoading = this._isLoading;
+        const deletingActive = dataId === this.activeBillId;
+        if (deletingActive) this._isLoading = true;
         try {
+            // Finish any already-started save before deleting, so it cannot
+            // recreate the document after the delete response.
+            if (deletingActive && this._cloudSyncPromise) await this._cloudSyncPromise.catch(() => {});
             const headers = { 'Content-Type': 'application/json' };
             try { const k = localStorage.getItem('billing_api_key'); if (k) headers['x-api-key'] = k; } catch(e) {}
             const res = await fetch('/api/billing/delete', {
@@ -95,6 +101,10 @@ window.SyncModule = {
             });
             const data = await res.json();
             if (!res.ok || !data.success) {
+                if (res.status === 403 && /Admin verification required/i.test(data.error || '') && typeof this.openAdminModal === 'function') {
+                    this.isAdminElevated = false;
+                    this.openAdminModal(() => this.deleteBill({ dataId }));
+                }
                 throw new Error(data.error || 'Delete failed');
             }
             try { localStorage.removeItem('lk_billing_state_' + dataId); } catch(e) {}
@@ -102,6 +112,8 @@ window.SyncModule = {
         } catch(e) {
             this.showToast('Delete failed: ' + e.message, '⚠️');
             return false;
+        } finally {
+            if (deletingActive) this._isLoading = wasLoading;
         }
     },
     openSavedBillsManager(tab) {
@@ -519,8 +531,14 @@ window.SyncModule = {
         this._isStartingNewBill = true;
         try {
             this.showToast('Saving current bill before starting new...', '⏳');
-            try { await this.syncToMongoNow({ manual: true, force: true }); } catch(e) { console.warn(e); }
+            try {
+                if (await this.syncToMongoNow({ manual: true }) === false) {
+                    this.showToast('Current bill cloud save pending hai. Naya bill banane se pehle save complete karein; mapping aur entries safe hain.', '⚠️');
+                    return false;
+                }
+            } catch(e) { this.showToast('Current bill save nahi hua: ' + e.message, '⚠️'); return false; }
 
+            if (window.BillingSharedMappingDefaults && typeof this.loadContractorMapping === 'function') await this.loadContractorMapping(this.contractorMappingId());
             if (typeof this.resetAllManualDataKeepMapping === 'function') {
                 this.resetAllManualDataKeepMapping();
             } else {
@@ -571,7 +589,7 @@ window.SyncModule = {
             try { localStorage.setItem('lk_billing_active_bill_id', newBillId); } catch(e) {}
 
             this.saveToStorage();
-            try { await this.syncToMongoNow({ manual: true, force: true }); } catch(e) { console.warn(e); }
+            try { await this.syncToMongoNow({ manual: true }); } catch(e) { console.warn(e); }
 
             this.showNewBillModal = false;
             this.showSavedBillsModal = false;
@@ -742,6 +760,15 @@ window.SyncModule = {
         this.showToast('Current bill ki sabhi quantities blank kar di gayi hain! Mapping safe hai ✅', '🧹');
     },
     async createNewBill() {
+        if (this._isStartingNewBill) return;
+        this._isStartingNewBill = true;
+        try {
+            return await this._createNewBill();
+        } finally {
+            this._isStartingNewBill = false;
+        }
+    },
+    async _createNewBill() {
         const form = this.newBillForm;
         if (!form.raNo || !form.raNo.trim()) {
             this.showToast('Please enter an RA Number', '⚠️');
@@ -756,9 +783,17 @@ window.SyncModule = {
         const newBillId = 'bill_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
 
         this.showToast('Saving current bill before creating new...', '⏳');
-        try { await this.syncToMongoNow({ manual: true, force: true }); } catch(e) {}
+        try {
+            // The normal sync path skips an unchanged, acknowledged bill.
+            // Unsaved edits must still be confirmed before resetting anything.
+            if (await this.syncToMongoNow({ manual: true }) === false) {
+                this.showToast('Current bill cloud save pending hai. Naya bill banane se pehle save complete karein; mapping aur entries safe hain.', '⚠️');
+                return false;
+            }
+        } catch(e) { this.showToast('Current bill save nahi hua: ' + e.message, '⚠️'); return false; }
 
         // Reset all manual values (quantities, extra items, calculator, invoice) while keeping all SAP mappings intact
+        if (window.BillingSharedMappingDefaults && typeof this.loadContractorMapping === 'function') await this.loadContractorMapping(this.contractorMappingId());
         this.resetAllManualDataKeepMapping({ resetLocations: true });
 
         if (!this.projectMeta) this.projectMeta = {};
@@ -811,11 +846,15 @@ window.SyncModule = {
         try { localStorage.setItem('lk_billing_active_bill_id', newBillId); } catch(e) {}
 
         this.saveToStorage();
-        await this.syncToMongoNow({ manual: true, force: true });
+        const saved = await this.syncToMongoNow({ manual: true });
 
         this.showNewBillModal = false;
         this.showSavedBillsModal = false;
         if (typeof this.takeSnapshot === 'function') this.takeSnapshot();
+        if (saved === false) {
+            this.showToast(`New Bill [${cleanBillNo}] ki cloud save pending hai. Page band karne se pehle save complete karein.`, '⚠️');
+            return false;
+        }
         this.showToast(`New Bill [${cleanBillNo}] created! Sabhi quantities blank, mapping safe hai 🎉`, '✨');
     },
     async openBill(dataId) {
@@ -968,6 +1007,7 @@ window.SyncModule = {
     },
     async deleteBill(b) {
         if (!b) return;
+        if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.deleteBill(b))) return;
         if (b.dataId === this.activeBillId) {
             return this.discardActiveBill(b);
         }
@@ -993,6 +1033,7 @@ window.SyncModule = {
         }
     },
     async deleteSelectedDashboardBills() {
+        if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.deleteSelectedDashboardBills())) return;
         const ids = (this.selectedDashboardBillIds || []).slice();
         if (ids.length === 0) {
             this.showToast('Pehle bills select karein', 'ℹ️');
@@ -1008,12 +1049,13 @@ window.SyncModule = {
         let hadActive = false;
 
         for (const id of ids) {
-            if (id === this.activeBillId) {
-                hadActive = true;
-            }
             try {
                 const success = await this.deleteBillFromCloud(id);
-                if (success) deletedCount++;
+                if (success) {
+                    deletedCount++;
+                    if (id === this.activeBillId) hadActive = true;
+                    this.selectedDashboardBillIds = this.selectedDashboardBillIds.filter(value => value !== id);
+                }
             } catch(e) {
                 console.error('Failed to delete bill ' + id, e);
             }
@@ -1044,13 +1086,13 @@ window.SyncModule = {
             try { await this.syncToMongoNow({ manual: true, force: true }); } catch(e) {}
         }
 
-        this.selectedDashboardBillIds = [];
         this._isLoading = false;
         await this.loadSavedBillsList();
         this.showToast(`${deletedCount} bills successfully delete ho gaye 🗑️`, '🗑️');
     },
     // 🗑️ Active (draft) bill ko DISCARD / DELETE karo — database se delete + BLANK workspace
     async discardActiveBill(targetBill) {
+        if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.discardActiveBill(targetBill))) return;
         const targetId = (targetBill && (targetBill.dataId || targetBill.id)) || this.activeBillId || 'main-billing-state';
         if (targetId === 'main-billing-state') {
             const ok = confirm(`Current workspace ko BLANK karna chahte hain?\n\n• Sari filled measurements aur amounts clear ho jayengi\n• SAP material mapping bilkul SAFE rahegi`);
@@ -1064,6 +1106,14 @@ window.SyncModule = {
         if (!ok) return;
 
         this.showToast(`Deleting bill [${name}]...`, '⏳');
+        // Preserve the current workspace unless the server acknowledges deletion.
+        const deleted = await this.deleteBillFromCloud(targetId);
+        if (!deleted) return;
+        if (targetId !== this.activeBillId) {
+            await this.loadSavedBillsList();
+            this.showToast(`Bill [${name}] delete ho gaya`, '🗑️');
+            return;
+        }
         // 1) Workspace BLANK karo — quantities/bill-no/invoice sab clear, SAP mapping intact
         this._isLoading = true;
         this.resetAllManualDataKeepMapping({ resetLocations: true });
@@ -1093,7 +1143,6 @@ window.SyncModule = {
         if (typeof this.takeSnapshot === 'function') this.takeSnapshot();
 
         // 3) Ab discarded bill ka doc database se delete karo
-        const deleted = await this.deleteBillFromCloud(targetId);
         if (deleted) {
             this.showToast(`Bill [${name}] delete ho gaya 🗑️ Blank workspace ready hai`, '🗑️');
         }
@@ -1177,6 +1226,10 @@ window.SyncModule = {
             delete c.savedAt; delete c.baseRev;
             // Transport-only fields are absent from local snapshots.
             delete c.dataId; delete c.force;
+            // Reusable contractor profiles have their own cloud save. Their
+            // acknowledgements/timestamps are not edits to this bill; actual
+            // SAP assignments remain hashed in activities and poleSchedules.
+            delete c.contractorMappingState;
             // Object insertion order is not a change to bill contents.
             const canonical = value => {
                 if (value && typeof value.toJSON === 'function') return canonical(value.toJSON());
@@ -1252,16 +1305,18 @@ window.SyncModule = {
         if (this.authReady === false || (this.authReady === true && !this.isPortalUnlocked)) return false;
         const manual = !!(opts && opts.manual);
         const force = !!(opts && opts.force);
-        if (this.cloudConflict) {
-            this.syncStatus = 'error';
-            if (manual) this.showToast('Local aur cloud dono par changes hain. Conflict resolve hone tak cloud save roka gaya hai.', '⚠️');
-            return false;
-        }
         if (manual && typeof this.persistContractorMapping === 'function' && this.contractorMappingId()) {
             if (await this.persistContractorMapping(false) === false) {
                 this.syncStatus = 'error';
                 return false;
             }
+        }
+        // Contractor defaults are a separate resource from bill quantities.
+        // A bill conflict must not prevent an explicit mapping save.
+        if (this.cloudConflict) {
+            this.syncStatus = 'error';
+            if (manual) this.showToast('SAP mapping save hai; bill ki local/cloud copies alag hain. Bill sync review karein.', '⚠️');
+            return false;
         }
         try {
             const payload = this.buildSyncPayload(force ? { force: true } : {});

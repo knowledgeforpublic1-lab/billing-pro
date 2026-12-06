@@ -7,7 +7,9 @@
   <link rel="stylesheet" href="/css/daily-entry.css?v=20261117_locations_v11">
   <script src="/js/storage-transport.js?v=20261118_review4"></script>
 <script defer src="/js/daily-worker-auth.js?v=20261119_fast_login_v1"></script>
-  <script defer src="/js/public-daily-entry.js?v=20261117_locations_v11"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script defer src="/js/daily-progress.js?v=20261204_stock_catalog"></script>
+  <script defer src="/js/public-daily-entry.js?v=20261130_shared_export"></script>
 </head>
 <body>
   <main>
@@ -17,6 +19,11 @@
     </section>
     <header><div><p class="eyebrow">SITE REGISTER</p><h1>Daily Progress</h1><p id="contractor">Opening your entry link…</p></div><label>Work date<input id="date" type="date" disabled></label></header>
     <div id="message" role="status" aria-live="polite">Connecting…</div>
+    <section class="actions" aria-label="Download saved progress in admin Excel format">
+      <label>Excel From<input id="export-from" type="date"></label>
+      <label>To<input id="export-to" type="date"></label>
+      <button id="export-excel" type="button">Download Excel (Admin Format)</button>
+    </section>
     <div class="actions"><button id="take" hidden>Start / resume entry</button><button id="retry" hidden>Retry pending save</button><button id="recover" hidden>Restore this device’s pending draft</button><button id="copy" hidden>Download pending draft</button></div>
     <div id="workspace" hidden>
       <div class="layout">

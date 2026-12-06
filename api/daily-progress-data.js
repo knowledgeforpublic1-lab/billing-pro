@@ -11,6 +11,7 @@ function readDailyProgressData(record) {
     return { contractors: [], reports: [], issues: [] };
 }
 let ids;
+const { canonicalContractorId } = require('./daily-progress-identities');
 function publicItemIds() {
     if (!ids) {
         const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
@@ -34,4 +35,4 @@ function controlKey(cid, date, lid) {
     const hash = value => require('node:crypto').createHash('sha256').update(String(value)).digest('hex');
     return 'report_' + hash(cid) + '_' + date + (locationId(lid) ? '_' + hash(locationId(lid)) : '');
 }
-module.exports = { readDailyProgressData, publicItemIds, newerReport, locationId, reportKey, controlKey };
+module.exports = { readDailyProgressData, publicItemIds, newerReport, locationId, reportKey, controlKey, canonicalContractorId };

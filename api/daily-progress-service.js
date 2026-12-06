@@ -5,7 +5,7 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
 const clone = value => JSON.parse(JSON.stringify(value));
 const dateValid = date => /^\d{4}-\d{2}-\d{2}$/.test(date || '') && !isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
 
-module.exports = function createService({ db, drive, now = Date.now, items = [] }) {
+module.exports = function createService({ db, drive, now = Date.now, items = [], resolveReport }) {
     const LEASE = 5 * 60 * 1000;
     const itemIds = new Set(items.map(item => String(item.id)));
     const recordKey = controlKey;
@@ -62,8 +62,17 @@ module.exports = function createService({ db, drive, now = Date.now, items = [] 
             if (row.contractorId === cid && row.date === date && normalizeLocation(row.locationId) === locationId) inherited = newerReport(inherited, row);
         }
         inherited = newerReport(inherited, shared && shared.report);
+        let aliasReport;
+        if (resolveReport) {
+            const existing = await read(key);
+            if (!existing?.fileId && !existing?.baseReport && !existing?.deleted && !existing?.managed) {
+                aliasReport = await resolveReport(cid, date, locationId);
+                inherited = newerReport(inherited, aliasReport);
+            }
+        }
         const state = await db.atomicDailyRecord(key, old => {
             const r = clone(old || initial(cid, date));
+            if (!old && aliasReport && (aliasReport.state === 'final' || aliasReport.final)) r.state = 'final';
             // Start admin/token editing from the same report shown on the share page.
             if (inherited && !r.deleted && !r.managed && (!r.owner || r.leaseUntil <= now()) &&
                 (Number(inherited.version || 0) > r.version || (!r.fileId && Number(inherited.version || 0) >= r.version))) {
@@ -119,12 +128,14 @@ module.exports = function createService({ db, drive, now = Date.now, items = [] 
         const savedAt = new Date(now()).toISOString();
         const savedBy = actor ? { id: actor.id, name: actor.name, username: actor.username, role: actor.role } : null;
         const snapshot = { ...payload, contractorId: cid, date, locationId, locationName: location?.name || 'Legacy / Unassigned', version: reserved.version, final: !!body.final, savedAt, savedBy };
-        // The shared router already uploads, verifies and commits the full business
-        // snapshot. Avoid a second unverified report file behind that verified head.
-        const routedSnapshot = db.storageRouted && await db.storageRouted('daily', key);
+        // MongoDB stores the full report in the same atomic control record as its
+        // revision and lock. Routed storage also commits that complete snapshot.
+        // Only the legacy Firestore path needs a separate Drive report file.
+        const inlineSnapshot = (db.getProvider && db.getProvider() === 'mongodb') ||
+            (db.storageRouted && await db.storageRouted('daily', key));
         let fileId;
         try {
-            if (!routedSnapshot) fileId = await drive.write(key, snapshot);
+            if (!inlineSnapshot) fileId = await drive.write(key, snapshot);
         } catch (error) {
             await db.atomicDailyRecord(key, old => {
                 if (old?.operation?.id !== operationId) return { result: null };
@@ -135,7 +146,7 @@ module.exports = function createService({ db, drive, now = Date.now, items = [] 
         return db.atomicDailyRecord(key, old => {
             if (old?.operation?.id !== operationId || old.epoch !== body.epoch) fail(409, 'Reservation changed; save not confirmed. Draft retained.');
             const r = clone(old);
-            if (routedSnapshot) { r.baseReport = snapshot; delete r.fileId; }
+            if (inlineSnapshot) { r.baseReport = snapshot; delete r.fileId; }
             else r.fileId = fileId;
             r.version = reserved.version; r.state = body.final ? 'final' : 'open';
             r.locationId = locationId; r.locationName = location?.name || 'Legacy / Unassigned'; r.deleted = false; r.managed = false;

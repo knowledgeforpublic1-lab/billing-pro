@@ -142,7 +142,11 @@
             if (bytes.length > 1024 * 1024) {
                 const supported = await capabilities(headers, options.signal);
                 if (supported?.success) { headers.set('Content-Type', 'application/json'); body = JSON.stringify({ __billingUpload: await upload(url.pathname, bytes, headers, options.signal) }); }
-                else if (bytes.length > 4 * 1024 * 1024) throw new Error('Large-file cloud transport is disabled; local pending copy retained');
+                else {
+                    const directLimit = Number.isSafeInteger(supported?.maxDirectBytes)
+                        ? Math.min(supported.maxDirectBytes, 14 * 1024 * 1024) : 4 * 1024 * 1024;
+                    if (bytes.length > directLimit) throw new Error('Stock/data upload server limit se bada hai; large-file cloud transport enable karna zaroori hai. Local pending copy retained');
+                }
             }
         }
         let response = await originalFetch(input, { ...options, headers, body, ...(keepalive !== undefined ? { keepalive } : {}) });

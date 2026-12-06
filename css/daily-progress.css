@@ -938,6 +938,43 @@ html.dark .dp-table tbody tr:nth-child(even) td {
     text-align: center;
 }
 
+/* Editing keeps every day wide enough for a single-line quantity field. */
+.dp-excel-sheet-table.dp-excel-editing {
+    width: max-content;
+    min-width: 100%;
+    table-layout: auto;
+}
+.dp-excel-sheet-table.dp-excel-editing .dp-excel-day-cell,
+.dp-excel-sheet-table.dp-excel-editing .dp-excel-day-hdr {
+    min-width: 72px;
+    width: 72px;
+    white-space: nowrap;
+}
+.dp-excel-sheet-table .dp-excel-edit-input {
+    display: block;
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0;
+    height: 28px;
+    margin: 0;
+    font: inherit;
+    line-height: normal;
+}
+.dp-excel-edit-input:focus {
+    outline: 2px solid var(--dp-accent-blue);
+    outline-offset: -1px;
+}
+.dp-excel-edit-help, .dp-export-save-error {
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 0.78rem;
+    color: var(--dp-text-main);
+}
+.dp-export-save-error {
+    color: var(--dp-accent-red);
+    background: var(--dp-card-bg);
+}
+
 @media (min-width: 901px) {
     .dp-excel-table-scroll.dp-fit-month-scroll {
         overflow-x: hidden !important;

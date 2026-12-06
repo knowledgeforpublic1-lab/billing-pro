@@ -74,6 +74,8 @@ window.SapWorkOrdersModule = {
         }
 
         this.saveCustomSapWorkOrders();
+        // A search left over from the previous WO must not hide the new entry.
+        this.sapWoSearchQuery = dh;
         this.showAddSapWoModal = false;
         if (typeof this.showToast === 'function') {
             this.showToast('Work Order ' + dh + ' (' + name + ') added!', '✅');

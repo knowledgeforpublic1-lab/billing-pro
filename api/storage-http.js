@@ -1,9 +1,16 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { canonical } = require('./drive-first-store');
+const { canonical, resource } = require('./drive-first-store');
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
+const businessKey = key => /^(stockMaster|previousRecoMaster|contractorsMaster)$/.test(key);
+function businessVersions(key, record) {
+    if (!businessKey(key)) throw fail(400, 'Invalid business dataset');
+    const millis = record?.updatedAt ? new Date(record.updatedAt).getTime() : 0;
+    if (!Number.isSafeInteger(millis) || millis < 0) throw fail(503, 'Invalid business dataset timestamp');
+    return { [resource('master', key).key]: { v: millis, s: null } };
+}
 
 function versions(raw) {
     if (!raw) return {};
@@ -12,6 +19,15 @@ function versions(raw) {
     try { values = JSON.parse(raw); } catch (_) { throw fail(400, 'Invalid storage version header'); }
     if (!values || Array.isArray(values) || typeof values !== 'object' || Object.keys(values).length > 30) throw fail(400, 'Invalid storage versions');
     for (const [key, value] of Object.entries(values)) {
+        // Older Mongo responses used a readable key and ISO date. Pending
+        // browser copies may still contain that exact server-issued token.
+        if (key.startsWith('master:') && businessKey(key.slice(7)) && value?.v === 1 &&
+            (value.s == null || (typeof value.s === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value.s) && Number.isFinite(Date.parse(value.s))))) {
+            const converted = businessVersions(key.slice(7), { updatedAt: value.s });
+            const canonicalKey = Object.keys(converted)[0];
+            if (values[canonicalKey]) throw fail(400, 'Duplicate storage version');
+            delete values[key]; Object.assign(values, converted); continue;
+        }
         if (!/^[a-f0-9]{64}$/.test(key) || !value || !Number.isSafeInteger(value.v) || value.v < 0 || (value.s != null && !/^\d+\.\d+$/.test(value.s))) throw fail(400, 'Invalid storage version');
     }
     return values;
@@ -60,3 +76,4 @@ module.exports = function storageHttp({ db, auth, workers, dailyProgress }) {
     };
 };
 module.exports.versions = versions;
+module.exports.businessVersions = businessVersions;

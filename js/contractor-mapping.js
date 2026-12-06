@@ -2,7 +2,7 @@
 (function () {
     const clone = value => JSON.parse(JSON.stringify(value));
     const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj || {}, key);
-    const fields = ['itemCode', 'sapDescription', 'sapUom', 'docHeader', 'sapItems', 'activityMaterialNo'];
+    const fields = ['itemCode', 'sapDescription', 'sapUom', 'docHeader', 'sapItems', 'activityMaterialNo', 'unit'];
     function rowsFor(groups, visit) {
         Object.entries(groups || {}).forEach(([schedule, group]) => {
             const seen = {};
@@ -20,7 +20,7 @@
         fields.forEach(field => {
             if (row[field] !== undefined) out[field] = clone(row[field]);
             else if (field === 'sapItems') out[field] = [];
-            else if (field !== 'activityMaterialNo') out[field] = '';
+            else if (field !== 'activityMaterialNo' && field !== 'unit') out[field] = '';
         });
         // Fixed reconciliation quantities belong to the bill, not a reusable SAP mapping.
         if (out.sapItems) out.sapItems.forEach(s => { delete s.manualQty; delete s.isManual; });
@@ -36,6 +36,7 @@
     }
     window.ContractorMappingModule = {
         contractorMappingId() {
+            if (window.BillingSharedMappingDefaults) return '__shared_default__';
             const id = String(this.selectedContractorId || '');
             return id && id !== 'custom' ? id : '';
         },
@@ -52,13 +53,29 @@
             }
             this._activeMappingContractorId = this.contractorMappingId();
             const id = this._activeMappingContractorId;
+            if (window.BillingSharedMappingDefaults && !this.isFinalized && !this.cachedContractorMapping(id, this.contractorMappingState.profiles[id])) {
+                // Seed the shared default from the latest corrected local profile,
+                // including a correction saved from an older bill.
+                const candidates = Object.entries(this.contractorMappingState.profiles).map(([key, profile]) => this.cachedContractorMapping(key, profile));
+                try {
+                    for (let i = 0; i < localStorage.length; i++) {
+                        const key = localStorage.key(i);
+                        if (key?.startsWith('billing_contractor_mapping_v1_')) candidates.push(this.cachedContractorMapping(key.slice('billing_contractor_mapping_v1_'.length)));
+                    }
+                } catch (_) {}
+                const latest = candidates.filter(profile => profile?.version === 1 && profile.rows && profile.updatedAt > 0).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+                if (latest) {
+                    this.contractorMappingState.profiles[id] = { ...clone(latest), dirty: true };
+                    this.cacheContractorMapping(id, this.contractorMappingState.profiles[id]);
+                }
+            }
             const saved = id && this.contractorMappingState.profiles[id];
             const cached = id && this.cachedContractorMapping(id, saved);
             if (!this.isFinalized && cached) {
                 this.contractorMappingState.profiles[id] = cached;
                 // Restore a newer standalone profile before capture can mistake
                 // an older bill/default catalogue for a fresh mapping edit.
-                if (!saved || cached.updatedAt > saved.updatedAt) this.applyContractorMapping(cached);
+                this.applyContractorMapping(cached);
             }
             this.captureContractorMapping();
             this.mappingCloudStatus = id && this.contractorMappingState.profiles[id]?.dirty ? 'pending' : 'idle';
@@ -70,11 +87,14 @@
             const id = this._activeMappingContractorId;
             if (!state || !id || this.isFinalized) return;
             const rows = { activities: {}, poleSchedules: {} };
+            let hasOverrides = false;
             ['activities', 'poleSchedules'].forEach(kind => {
                 rowsFor(this[kind], (schedule, key, row) => {
                     const value = mapping(row);
                     const base = state.base[kind][schedule] && state.base[kind][schedule][key];
-                    if (JSON.stringify(value) !== JSON.stringify(base)) {
+                    const differs = JSON.stringify(value) !== JSON.stringify(base);
+                    if (differs) hasOverrides = true;
+                    if (differs || window.BillingSharedMappingDefaults) {
                         if (!rows[kind][schedule]) rows[kind][schedule] = {};
                         rows[kind][schedule][key] = value;
                     }
@@ -82,7 +102,6 @@
             });
             const previous = state.profiles[id];
             if (!force && previous && JSON.stringify(previous.rows) === JSON.stringify(rows)) return;
-            const hasOverrides = ['activities', 'poleSchedules'].some(kind => Object.keys(rows[kind]).length > 0);
             state.profiles[id] = { version: 1, rows, updatedAt: previous || hasOverrides ? Math.max(Date.now(), (previous && previous.updatedAt || 0) + 1) : 0, dirty: !!previous || hasOverrides };
             this.cacheContractorMapping(id, state.profiles[id]);
         },
@@ -108,6 +127,12 @@
                     // A custom row without a saved mapping for this contractor must
                     // not inherit the previous contractor's SAP codes.
                     fields.forEach(field => {
+                        if (field === 'unit') {
+                            // Profiles saved before editable units have no unit field.
+                            const savedUnit = value?.unit ?? base?.[key]?.unit;
+                            if (savedUnit !== undefined) row.unit = savedUnit;
+                            return;
+                        }
                         if (value && own(value, field)) row[field] = clone(value[field]);
                         else if (field === 'activityMaterialNo') delete row[field];
                         else if (field === 'sapItems') row[field] = [];
@@ -199,7 +224,7 @@
             if (!profile) return false;
             if (!profile.dirty) {
                 if (id === this._activeMappingContractorId) { this.mappingCloudStatus = 'synced'; this.mappingCloudError = ''; }
-                if (!silent) this.showToast('Is contractor ki mapping pehle se saved hai', '✅');
+                if (!silent) this.showToast(window.BillingSharedMappingDefaults ? 'Shared mapping pehle se saved hai' : 'Is contractor ki mapping pehle se saved hai', '✅');
                 return true;
             }
             if (typeof this.authNow === 'function' && typeof this.openAdminModal === 'function' && this.isPortalUnlocked &&
@@ -248,7 +273,7 @@
                 if (id === this._activeMappingContractorId) {
                     this.mappingCloudStatus = current && current.dirty ? 'pending' : 'synced'; this.mappingCloudError = '';
                 }
-                if (!silent) this.showToast('Is contractor ki SAP mapping save ho gayi', '✅');
+                if (!silent) this.showToast(window.BillingSharedMappingDefaults ? 'SAP mapping save ho gayi — sab naye bills ka default' : 'Is contractor ki SAP mapping save ho gayi', '✅');
                 return true;
             } catch (e) {
                 const reason = e.name === 'TimeoutError' || e.name === 'AbortError' ? 'Server timeout — dobara save karein.' : String(e.message || 'Network unavailable').slice(0, 180);

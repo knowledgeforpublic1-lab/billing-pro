@@ -117,8 +117,8 @@
 
             return {
                 sidebarOpen: false,
-                currentTab: 'entry', // 'entry' | 'stock' | 'history' | 'download'
-                // Reusable links, including older dated links, always open today's IST entry.
+                currentTab: params.get('tab') === 'download' ? 'download' : 'entry', // 'entry' | 'stock' | 'history' | 'download'
+                // Reusable links always open today's work date in IST.
                 selectedDate: getTodayStr(),
                 selectedContractorId: queryContractor || '',
                 selectedLocationId: params.get('location') || '',
@@ -174,13 +174,13 @@
                 showAddIssueModal: false,
                 newContractorForm: { name: '', project: 'Gadchiroli (T-10)', feeder: '', engineer: '' },
                 newIssueForm: { date: getTodayStr(), itemId: '', quantity: '', reference: '' },
-                exportFrom: (function() {
+                exportFrom: normDate(params.get('from')) || (function() {
                     const now = new Date();
                     const y = now.getFullYear();
                     const m = String(now.getMonth() + 1).padStart(2, '0');
                     return `${y}-${m}-01`;
                 })(),
-                exportTo: (function() {
+                exportTo: normDate(params.get('to')) || (function() {
                     const now = new Date();
                     const y = now.getFullYear();
                     const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -467,8 +467,13 @@
                 return Object.values(this.quantities).filter(q => Number(q) > 0).length;
             },
 
+            stockItems() {
+                const materials = Object.assign({}, ...this.findContractorStockBlocks(this.activeContractor).map(block => block.materials || {}));
+                if (!window.DailyProgressModule?.getDailyProgressExportMaterials) return this.items || [];
+                return window.DailyProgressModule.getDailyProgressExportMaterials.call({}, this.items || [], this.selectedDate, materials);
+            },
             issuedItemsCount() {
-                return this.items.filter(item => {
+                return this.stockItems.filter(item => {
                     const st = this.getItemStock(item);
                     return st.totalIssued > 0;
                 }).length;
@@ -476,12 +481,12 @@
 
             filteredItems() {
                 const q = (this.searchQuery || '').toLowerCase().trim();
-                return this.items.filter(item => {
+                return this.stockItems.filter(item => {
                     const matchSearch = !q || (item.name || '').toLowerCase().includes(q) || String(item.code || '').toLowerCase().includes(q);
                     if (!matchSearch) return false;
 
                     if (this.filterMode === 'entered') {
-                        return Number(this.quantities[item.id]) > 0;
+                        return this.materialQuantity(item, this.quantities) > 0;
                     }
                     if (this.filterMode === 'issued') {
                         const st = this.getItemStock(item);
@@ -1155,6 +1160,10 @@
                     return;
                 }
                 const num = Number(val);
+                const material = this.stockItems.find(item => String(item.id) === String(itemId));
+                const retained = { ...this.quantities };
+                for (const id of material?.quantityIds || []) delete retained[id];
+                this.quantities = retained;
                 if (num > 0) {
                     this.quantities = { ...this.quantities, [itemId]: num };
                 } else {
@@ -1194,13 +1203,13 @@
              * Calculates Net Issued and consumption for any material item.
              * USER INSTRUCTION: "net balance na dikha kar net issue dikhao"
              */
-            getItemStock(item) {
+            getItemStock(item, asOfDate) {
                 if (!item) return { sapIssued: 0, manualIssued: 0, totalIssued: 0, totalConsumed: 0, balance: 0 };
 
                 const actC = this.activeContractor || {};
                 const cidNorm = normId(actC.id || '');
                 const cNameNorm = normId(actC.name || '');
-                const curDate = this.selectedDate || getTodayStr();
+                const curDate = asOfDate || this.selectedDate || getTodayStr();
                 const code = String(item.code || '').trim();
 
                 let sapIssued = 0;
@@ -1243,7 +1252,7 @@
                 // 3. Total Consumed
                 const totalConsumed = (this.reports || [])
                     .filter(r => matchesContractor(r.contractorId, actC) && r.date <= curDate)
-                    .reduce((sum, r) => sum + (Number(r.quantities && r.quantities[item.id]) || 0), 0);
+                    .reduce((sum, r) => sum + this.materialQuantity(item, r.quantities), 0);
 
                 const balance = Math.round((totalIssued - totalConsumed) * 1000) / 1000;
 
@@ -1578,9 +1587,15 @@
                         (Date.parse(b.savedAt || b.updatedAt || '') || 0) - (Date.parse(a.savedAt || a.updatedAt || '') || 0))[0];
             },
 
+            materialQuantity(item, quantities) {
+                return window.DailyProgressModule?.getDailyProgressMaterialQuantity
+                    ? window.DailyProgressModule.getDailyProgressMaterialQuantity(item, quantities)
+                    : Number(quantities?.[item.id]) || 0;
+            },
             getExportDayQty(itemId, date) {
                 const rep = this.getExportDayReport(date);
-                return (rep && rep.quantities && Number(rep.quantities[itemId])) || 0;
+                const item = this.stockItems.find(row => String(row.id) === String(itemId)) || { id: itemId };
+                return this.materialQuantity(item, rep?.quantities);
             },
 
             getExportItemTotal(itemId) {
@@ -1598,7 +1613,7 @@
             },
 
             getExportPreviewItems() {
-                const items = this.items || [];
+                const items = this.stockItems || [];
                 const filter = this.exportFilter || 'active';
                 const q = String(this.exportSearch || '').trim().toLowerCase();
 
@@ -1664,267 +1679,28 @@
             },
 
             async downloadExcelReport() {
-                if (!window.ExcelJS) {
-                    alert('ExcelJS library load ho rahi hai... Kripya 2 second baad dobara dabayein.');
-                    return;
-                }
-                this.busy = true;
-                try {
-                    const days = [];
-                    const startD = new Date(this.exportFrom + 'T00:00:00Z');
-                    const endD = new Date(this.exportTo + 'T00:00:00Z');
-                    for (let d = new Date(startD); d <= endD; d.setUTCDate(d.getUTCDate() + 1)) {
-                        days.push(d.toISOString().slice(0, 10));
-                    }
-                    if (!days.length || days.length > 366) {
-                        alert('1 se 366 dino ka date range chunein.');
-                        return;
-                    }
-                    const reportsByDate = new Map(days.map(date => [date, this.getExportDayReport(date)]));
-
-                    let templateBuffer = null;
+                if (!window.DailyProgressModule?.downloadSharedExcel) {
                     try {
-                        const res = await shareFetch('/api/daily-progress/template');
-                        if (res.ok) templateBuffer = await res.arrayBuffer();
-                    } catch (e) { }
-
-                    const workbook = new window.ExcelJS.Workbook();
-                    if (templateBuffer) {
-                        await workbook.xlsx.load(templateBuffer);
-                    }
-
-                    const baseWorksheet = workbook.worksheets[0];
-                    const templateModel = baseWorksheet ? JSON.parse(JSON.stringify(baseWorksheet.model)) : null;
-                    const getColLetter = (i) => i < 26 ? String.fromCharCode(65 + i) : 'A' + String.fromCharCode(65 + i - 26);
-                    const contractor = this.activeContractor;
-
-                    const isSingle31Month = days.length === 31 && this.exportFrom.slice(0, 7) === this.exportTo.slice(0, 7);
-                    const chunkSize = isSingle31Month ? 31 : 30;
-                    for (let start = 0, sheetIdx = 1; start < days.length; start += chunkSize, sheetIdx++) {
-                        const chunk = days.slice(start, start + chunkSize);
-                        const totalColIdx = chunk.length === 31 ? 35 : 34;
-                        const totalColLetter = getColLetter(totalColIdx);
-                        const lastDayColIdx = 4 + Math.max(0, chunk.length - 1);
-                        const lastDayColLetter = getColLetter(lastDayColIdx);
-                        let ws;
-                        if (sheetIdx === 1 && baseWorksheet) {
-                            ws = baseWorksheet;
-                            ws.name = 'Progress 1';
-                        } else if (baseWorksheet) {
-                            ws = workbook.addWorksheet(`Progress ${sheetIdx}`);
-                            ws.model = { ...JSON.parse(JSON.stringify(templateModel)), id: ws.id, name: `Progress ${sheetIdx}`, mergeCells: templateModel.merges };
-                        } else {
-                            ws = workbook.addWorksheet(`Progress ${sheetIdx}`);
-                        }
-
-                        if (chunk.length === 31) {
-                            for (let r = 1; r <= 444; r++) {
-                                try { ws.unMergeCells(`A${r}:AI${r}`); } catch (e) {}
-                            }
-                            ws.getColumn(35).width = ws.getColumn(34).width || 10;
-                            ws.getColumn(36).width = 14;
-                            for (let r = 6; r <= 416; r++) {
-                                const srcDay = ws.getCell(r, 34);
-                                const dstDay = ws.getCell(r, 35);
-                                const srcTot = ws.getCell(r, 35);
-                                const dstTot = ws.getCell(r, 36);
-                                dstTot.style = srcTot.style ? JSON.parse(JSON.stringify(srcTot.style)) : {};
-                                dstTot.value = srcTot.value;
-                                dstDay.style = srcDay.style ? JSON.parse(JSON.stringify(srcDay.style)) : {};
-                                dstDay.value = null;
-                            }
-                            for (let r = 1; r <= 5; r++) {
-                                try { ws.mergeCells(`A${r}:AJ${r}`); } catch (e) {}
-                            }
-                            for (let r = 418; r <= 444; r++) {
-                                try { ws.mergeCells(`A${r}:AJ${r}`); } catch (e) {}
-                            }
-                        }
-
-                        // Header info (preserving template styles)
-                        ws.getCell('A1').value = 'DAILY PROGRESS REGISTER';
-                        ws.getCell('A2').value = 'PROJECT NAME: ' + (contractor.project || 'Gadchiroli (T-10)');
-                        ws.getCell('A3').value = 'FEEDER: ' + (this.activeFeederName || 'Unassigned') + ' | LOCATION: ' + (this.activeLocationName || 'Legacy / Unassigned');
-                        ws.getCell('A4').value = 'NAME OF DEPT. LABOUR TEAM: ' + (contractor.name || '');
-                        ws.getCell('A5').value = 'NAME OF ENGINEER/SUPERVISOR: ' + (contractor.engineer || '');
-                        ws.getCell(totalColLetter + '7').value = 'TOTAL';
-                        ws.getCell(totalColLetter + '14').value = 'TOTAL';
-                        const qtyFmt = (v) => (Math.abs(v - Math.round(v)) < 1e-6 ? '#,##0' : '#,##0.###');
-
-                        // Clear sample values across day columns
-                        for (let c = 0; c < 31; c++) {
-                            const colIdx = c + 5;
-                            const colLetter = getColLetter(c + 4);
-                            if (c + 4 !== totalColIdx && ws.getColumn(colIdx)) {
-                                ws.getColumn(colIdx).hidden = c >= chunk.length;
-                            } else if (ws.getColumn(colIdx)) {
-                                ws.getColumn(colIdx).hidden = false;
-                            }
-                            if (c + 4 !== totalColIdx) {
-                                ws.getCell(colLetter + '6').value = null;
-                                ws.getCell(colLetter + '7').value = null;
-                                ws.getCell(colLetter + '14').value = null;
-                                for (let mpR = 8; mpR <= 13; mpR++) ws.getCell(colLetter + mpR).value = null;
-                            }
-                            for (let r = 15; r <= 416; r++) {
-                                const cell = ws.getCell(colLetter + r);
-                                cell.value = null;
-                                if (cell.numFmt && /d|m|y/i.test(cell.numFmt)) cell.numFmt = '#,##0';
-                            }
-                        }
-                        for (let r = 419; r <= 444; r++) ws.getCell('A' + r).value = null;
-
-                        const rowsByCode = new Map();
-                        for (let r = 15; r <= 415; r++) {
-                            const code = String(ws.getCell('B' + r).value || '').trim();
-                            if (code) {
-                                if (!rowsByCode.has(code)) rowsByCode.set(code, []);
-                                rowsByCode.get(code).push(r);
-                            }
-                        }
-                        const resolvedRows = this.items.map((it) => {
-                            const code = String(it.code || '').trim();
-                            const rowNum = Number(it.row) || 0;
-                            if (rowNum >= 15 && rowNum <= 415) {
-                                const tmplCode = String(ws.getCell('B' + rowNum).value || '').trim();
-                                if (!code || tmplCode === code) return rowNum;
-                            }
-                            const matches = code ? rowsByCode.get(code) : null;
-                            if (matches && matches.length) return matches[0];
-                            return rowNum;
+                        if (!window.dailyProgressExportLoader) window.dailyProgressExportLoader = new Promise((resolve, reject) => {
+                            const script = document.createElement('script');
+                            script.src = '/js/daily-progress.js?v=20261206_date_fix';
+                            script.onload = resolve;
+                            script.onerror = () => { window.dailyProgressExportLoader = null; reject(new Error('Excel exporter load nahi hua. Retry karein.')); };
+                            document.head.appendChild(script);
                         });
-
-                        let chunkManpowerGrandTotal = 0;
-                        const chunkMpTotals = { leader: 0, skilled: 0, unskilled: 0, tractor: 0, augur: 0, room: 0 };
-                        const dayMaterialTotals = new Array(chunk.length).fill(0);
-                        chunk.forEach((dt, i) => {
-                            const colLetter = getColLetter(i + 4);
-                            const rep = reportsByDate.get(dt);
-                            const mp = rep?.manpower || {};
-
-                            const [yy, mm, dd] = dt.split('-').map(Number);
-                            const excelDate = new Date(Date.UTC(yy, mm - 1, dd));
-                            [colLetter + '7', colLetter + '14'].forEach(addr => {
-                                const dtCell = ws.getCell(addr);
-                                dtCell.value = excelDate;
-                                dtCell.numFmt = 'dd/mmm';
-                            });
-
-                            const totMp = rep ? ((Number(mp.leader) || 0) + (Number(mp.skilled) || 0) + (Number(mp.unskilled) || 0)) : 0;
-                            chunkManpowerGrandTotal += totMp;
-                            const mpTotCell = ws.getCell(colLetter + '6');
-                            mpTotCell.value = { formula: `SUM(${colLetter}8:${colLetter}10)`, result: totMp };
-                            mpTotCell.numFmt = '#,##0';
-
-                            ['leader', 'skilled', 'unskilled', 'tractor', 'augur', 'room'].forEach((k, j) => {
-                                const val = rep ? (Number(mp[k]) || 0) : 0;
-                                chunkMpTotals[k] += val;
-                                const cCell = ws.getCell(colLetter + (8 + j));
-                                cCell.value = val > 0 ? val : null;
-                                if (val > 0) cCell.numFmt = qtyFmt(val);
-                            });
-
-                            this.items.forEach((it, idx) => {
-                                const targetRow = resolvedRows[idx];
-                                if (!targetRow) return;
-                                const q = rep?.quantities && rep.quantities[it.id];
-                                if (Number(q) > 0) {
-                                    dayMaterialTotals[i] += Number(q);
-                                    const qCell = ws.getCell(colLetter + targetRow);
-                                    qCell.value = Number(q);
-                                    qCell.numFmt = qtyFmt(Number(q));
-                                }
-                            });
-                        });
-
-                        // Manpower Totals with SUM formulas
-                        const aiMpTot = ws.getCell(totalColLetter + '6');
-                        aiMpTot.value = { formula: `SUM(E6:${lastDayColLetter}6)`, result: chunkManpowerGrandTotal };
-                        aiMpTot.numFmt = '#,##0';
-                        ['leader', 'skilled', 'unskilled', 'tractor', 'augur', 'room'].forEach((k, j) => {
-                            const rowNum = 8 + j;
-                            const aiMp = ws.getCell(totalColLetter + rowNum);
-                            aiMp.value = { formula: `SUM(E${rowNum}:${lastDayColLetter}${rowNum})`, result: chunkMpTotals[k] };
-                            aiMp.numFmt = qtyFmt(chunkMpTotals[k]);
-                        });
-
-                        // Item-wise Totals with SUM formulas; show only contractor's issued/active items (or all if filter === 'all')
-                        let grandTotalMaterials = 0;
-                        let maxItemRow = 415;
-                        let visibleSrNo = 0;
-                        const exportFilter = this.exportFilter || 'active';
-                        this.items.forEach((it, idx) => {
-                            const targetRow = resolvedRows[idx];
-                            if (!targetRow) return;
-                            if (targetRow > maxItemRow) maxItemRow = targetRow;
-                            const total = chunk.reduce((sum, d) => {
-                                const rep = reportsByDate.get(d);
-                                return sum + (Number(rep?.quantities && rep.quantities[it.id]) || 0);
-                            }, 0);
-                            grandTotalMaterials += total;
-                            const stock = typeof this.getItemStock === 'function' ? this.getItemStock(it) : null;
-                            const hasIssued = !!(stock && stock.totalIssued > 0);
-                            const isVisible = exportFilter === 'all' ? true : exportFilter === 'issued' ? hasIssued : (hasIssued || total > 0);
-                            ws.getRow(targetRow).hidden = !isVisible;
-                            if (isVisible) {
-                                visibleSrNo++;
-                                ws.getCell('A' + targetRow).value = visibleSrNo;
-                            }
-                            const aiCell = ws.getCell(totalColLetter + targetRow);
-                            aiCell.value = { formula: `SUM(E${targetRow}:${lastDayColLetter}${targetRow})`, result: total };
-                            aiCell.numFmt = qtyFmt(total);
-                        });
-
-                        // Grand Total Row (Row 416) with SUM formulas
-                        const grandRowNum = 416;
-                        ws.getCell('C' + grandRowNum).value = 'GRAND TOTAL (ALL MATERIALS)';
-                        dayMaterialTotals.forEach((daySum, i) => {
-                            const colLetter = getColLetter(i + 4);
-                            const rounded = Math.round(daySum * 1000) / 1000;
-                            const cell = ws.getCell(colLetter + grandRowNum);
-                            cell.value = { formula: `SUM(${colLetter}15:${colLetter}${maxItemRow})`, result: rounded };
-                            cell.numFmt = qtyFmt(rounded);
-                        });
-                        const grandRounded = Math.round(grandTotalMaterials * 1000) / 1000;
-                        const grandAiCell = ws.getCell(totalColLetter + grandRowNum);
-                        grandAiCell.value = { formula: `SUM(E${grandRowNum}:${lastDayColLetter}${grandRowNum})`, result: grandRounded };
-                        grandAiCell.numFmt = qtyFmt(grandRounded);
-
-                        // Remark Date wise section (Rows 419..444)
-                        ws.getCell('A418').value = 'Remark Date wise';
-                        const remarkRows = chunk
-                            .map(d => {
-                                const rep = reportsByDate.get(d);
-                                return rep && rep.remarks && String(rep.remarks).trim() ? `${d}: ${String(rep.remarks).trim()}` : '';
-                            })
-                            .filter(Boolean);
-                        remarkRows.slice(0, 26).forEach((text, idx) => {
-                            ws.getCell('A' + (419 + idx)).value = text;
-                        });
-                    }
-
-                    const outBuffer = await workbook.xlsx.writeBuffer();
-                    const blob = new Blob([outBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-                    const blobUrl = URL.createObjectURL(blob);
-                    const link = document.createElement('a');
-                    link.href = blobUrl;
-                    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-                    const fromParts = String(this.exportFrom || '').split('-');
-                    const monthLabel = fromParts[1] ? (monthNames[Number(fromParts[1]) - 1] || fromParts[1]) : 'Period';
-                    const yearLabel = fromParts[0] || '';
-                    const safeProj = String(contractor.project || 'Gadchiroli_T-10').replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '');
-                    const safeFeeder = String(this.activeFeederName || this.activeLocationName || 'Feeder').replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '');
-                    link.download = `Daily_Progress_${safeProj}_${safeFeeder}_${monthLabel}_${yearLabel}.xlsx`;
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-                    this.showToast('Excel report successfully downloaded! 📊', 'success');
-                } catch (err) {
-                    alert('Export error: ' + err.message);
-                } finally {
-                    this.busy = false;
+                        await window.dailyProgressExportLoader;
+                    } catch (error) { this.showToast(error.message, 'error'); return; }
                 }
+                return window.DailyProgressModule.downloadSharedExcel({
+                    contractor: this.activeContractor, locationId: this.selectedLocationId,
+                    locationName: this.activeLocationName, feederName: this.activeFeederName,
+                    from: this.exportFrom, to: this.exportTo, filter: this.exportFilter,
+                    items: this.items, reports: this.reports, dirty: this.dirty,
+                    fetch: shareFetch, getStock: (item, asOf) => this.getItemStock(item, asOf),
+                    getMaterial: code => this.findContractorStockBlocks(this.activeContractor).find(block => block.materials?.[code])?.materials[code],
+                    showToast: (message, type) => this.showToast(message, type),
+                    onBusy: value => { this.busy = value; }
+                });
             }
         }
     });

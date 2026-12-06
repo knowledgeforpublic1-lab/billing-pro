@@ -164,7 +164,7 @@ window.DailyProgressModule = {
     },
     // ─── INITIALIZATION & PERSISTENCE ──────────────────────────────────────────
 
-    async initDailyProgress() {
+    async initDailyProgress(options = {}) {
         if (!this.dailyProgressDate) {
             this.dailyProgressDate = this.todayDateStr || new Date().toISOString().slice(0, 10);
         }
@@ -189,6 +189,7 @@ window.DailyProgressModule = {
 
         // Fetch latest cloud data to merge any reports/contractors entered via standalone link
         const cloudData = (async () => {
+            if (options.cloudDataPromise) return options.cloudDataPromise;
             try {
                 if (typeof fetch === 'function') {
                     const cRes = await fetch('/api/daily-progress/data');
@@ -681,6 +682,8 @@ window.DailyProgressModule = {
         if (isNaN(num) || num < 0) return;
         // Vue 3 compatible reactive assignment (avoids non-existent this.$set)
         const qMap = { ...(this.dailyProgressQuantities || {}) };
+        const material = this.dailyProgressSeedItems?.find(item => String(item.id) === String(itemId));
+        for (const id of material?.quantityIds || []) delete qMap[id];
         if (num > 0) {
             qMap[itemId] = num;
         } else {
@@ -852,12 +855,12 @@ window.DailyProgressModule = {
         }
 
         // 2. Manual stock issues recorded in Daily Progress
-        const manualIssued = manualIssuedMap.get(String(item.id)) || 0;
+        const manualIssued = this.getDailyProgressMaterialQuantity(item, Object.fromEntries(manualIssuedMap));
 
         const totalIssued = Math.round((sapIssued + manualIssued) * 1000) / 1000;
 
         // 3. Material consumed across saved daily reports up to curDate
-        const totalConsumed = consumedMap.get(String(item.id)) || 0;
+        const totalConsumed = this.getDailyProgressMaterialQuantity(item, Object.fromEntries(consumedMap));
 
         const balance = Math.round((totalIssued - totalConsumed) * 1000) / 1000;
 
@@ -961,6 +964,69 @@ window.DailyProgressModule = {
 
     // ─── EXCEL REPORT EXPORT ──────────────────────────────────────────────────
 
+    getDailyProgressExportMaterials(items, asOf, stockMaterials) {
+        const groups = new Map();
+        const unitKey = value => String(value || '').trim().toUpperCase()
+            .replace(/^(NOS?|EA|EACH)$/, 'NO').replace(/^(MTR|METERS?|METRES?)$/, 'M');
+        const scales = { M: ['length', 1], KM: ['length', 1000], KG: ['mass', 1], MT: ['mass', 1000] };
+        if (!stockMaterials && items.length && typeof this.getDailyProgressItemStock === 'function') {
+            this.getDailyProgressItemStock(items[0], asOf);
+            if (this._dpStockMemo?.cid === this.dailyProgressContractorId) stockMaterials = this._dpStockMemo.contractorSap?.materials;
+        }
+        if (stockMaterials) {
+            // The contractor stock is the catalog. Seed rows only identify old saved IDs.
+            items = Object.entries(stockMaterials).flatMap(([code, mat], index) => {
+                const hasQty = ['grossIssue', 'netIssue', 'issuedQty'].some(key => mat[key] !== undefined);
+                if (hasQty && !(Number(mat.grossIssue || mat.issuedQty) > 0 || Number(mat.netIssue) !== 0 && Number.isFinite(Number(mat.netIssue)))) return [];
+                const matches = items.filter(item => String(item.code || '').trim() === code);
+                return matches.length ? matches : [{ id: 'sap_' + code, code, name: mat.desc, unit: mat.uom, row: 15 + index, custom: true }];
+            });
+        }
+        for (const item of items) {
+            if (typeof this.getDailyProgressItemStock === 'function') this.getDailyProgressItemStock(item, asOf);
+            const code = String(item.code || '').trim();
+            const stock = stockMaterials?.[code] || this.getDailyProgressExportMaterialMetadata?.(code) || (this._dpStockMemo?.cid === this.dailyProgressContractorId
+                ? this._dpStockMemo?.contractorSap?.materials?.[code] : null);
+            const unit = unitKey(item.unit);
+            // Stock defines the output unit; retain per-ID factors for historical entries.
+            const key = code ? code : 'id:' + item.id;
+            let group = groups.get(key);
+            if (!group) {
+                group = { ...item, code, name: stock?.desc || item.name, unit: stock?.uom || stock?.unit || item.unit,
+                    quantityIds: [], quantityFactors: {}, quantityUnits: {} };
+                groups.set(key, group);
+            }
+            const outputUnit = unitKey(group.unit);
+            const factor = unit === outputUnit ? 1 : scales[unit]?.[0] === scales[outputUnit]?.[0] && scales[unit]
+                ? scales[unit][1] / scales[outputUnit][1] : null;
+            // Prefer an ID already stored in the stock unit for future entry/editing.
+            if (unit === outputUnit && unitKey(items.find(row => String(row.id) === String(group.id))?.unit) !== outputUnit) {
+                group.id = item.id; group.row = item.row;
+            }
+            for (const id of item.quantityIds || [item.id]) {
+                if (!group.quantityIds.includes(String(id))) group.quantityIds.push(String(id));
+                group.quantityFactors[String(id)] = (item.quantityFactors?.[id] ?? 1) * (factor ?? 1);
+                if (factor === null || item.quantityFactors?.[id] === null) group.quantityFactors[String(id)] = null;
+                group.quantityUnits[String(id)] = item.quantityUnits?.[id] || item.unit;
+            }
+        }
+        return [...groups.values()];
+    },
+
+    getDailyProgressMaterialQuantity(item, quantities) {
+        const value = (item.quantityIds || [item.id]).reduce((sum, id) => {
+            const qty = Number(quantities?.[id]) || 0;
+            const factor = item.quantityFactors?.[id];
+            if (qty && factor === null) throw new Error('SAP ' + item.code + ': ' + item.quantityUnits[id] + ' se ' + item.unit + ' conversion verify karein; saved quantity change nahi hui.');
+            return sum + qty * (factor ?? 1);
+        }, 0);
+        return Math.round(value * 1e9) / 1e9;
+    },
+
+    getDailyProgressEntryQty(item) {
+        return this.getDailyProgressMaterialQuantity(item, this.dailyProgressQuantities);
+    },
+
     getDailyProgressExportFeederName() {
         const id = this.dailyProgressLocationId;
         const location = (this.dailyProgressLocations || []).find(row => row.id === id) ||
@@ -997,9 +1063,9 @@ window.DailyProgressModule = {
                 engineer: 'SUPERVISOR'
             };
 
-            const baseSeedItems = (window.DailyProgressSeed && window.DailyProgressSeed.items) || [];
+            const baseSeedItems = this.dailyProgressExportItems || this.dailyProgressSeedItems || (window.DailyProgressSeed && window.DailyProgressSeed.items) || [];
             const customSeedItems = (this.dailyProgressData && Array.isArray(this.dailyProgressData.customItems)) ? this.dailyProgressData.customItems : [];
-            const seedItems = [...baseSeedItems, ...customSeedItems];
+            let stockMaterials;
 
             // Calculate date range list
             const days = [];
@@ -1012,6 +1078,7 @@ window.DailyProgressModule = {
             }
             const locKey = typeof this.dailyProgressLocationKey === 'function' ? this.dailyProgressLocationKey(this.dailyProgressLocationId) : String(this.dailyProgressLocationId || '');
             const reportsByDate = new Map();
+            let freshExportLoaded = false;
             // Fetch fresh DB-filtered records for exact selected date range & contractor
             if (typeof fetch === 'function') {
                 try {
@@ -1021,27 +1088,38 @@ window.DailyProgressModule = {
                         contractorId: String(cid || ''),
                         locationId: locKey
                     });
-                    const apiRes = await fetch('/api/daily-progress/export-data?' + params.toString(), { cache: 'no-store' });
+                    const exportFetch = this.dailyProgressExportFetch || fetch;
+                    const apiRes = await exportFetch('/api/daily-progress/export-data?' + params.toString(), { cache: 'no-store' });
                     if (apiRes.ok) {
                         const apiJson = await apiRes.json();
                         if (apiJson && apiJson.success && Array.isArray(apiJson.reports)) {
+                            freshExportLoaded = true;
+                            const blocks = Object.values(apiJson.stock?.byContractorNorm || {});
+                            if (blocks.length) stockMaterials = Object.assign({}, ...blocks.map(block => block.materials || {}));
                             for (const rep of apiJson.reports) {
                                 const nd = typeof this.normalizeDailyProgressDate === 'function' ? this.normalizeDailyProgressDate(rep.date) : String(rep.date || '').slice(0, 10);
-                                if (nd && nd >= from && nd <= to) reportsByDate.set(nd, rep);
+                                if (nd && nd >= from && nd <= to && !rep.deleted) {
+                                    const previous = reportsByDate.get(nd);
+                                    const delta = Number(rep.version || 0) - Number(previous?.version || 0);
+                                    if (!previous || delta > 0 || (delta === 0 && (Date.parse(rep.savedAt || rep.updatedAt || '') || 0) >= (Date.parse(previous.savedAt || previous.updatedAt || '') || 0))) reportsByDate.set(nd, rep);
+                                }
                             }
                         }
                     }
                 } catch (e) {
+                    if (this.dailyProgressExportRequireFresh) throw e;
                     console.warn('[DailyProgress] Export API fetch fallback to local:', e);
                 }
+                if (this.dailyProgressExportRequireFresh && !freshExportLoaded) throw new Error('Latest saved entries load nahi hui. Retry karein.');
             }
             for (const date of days) {
-                if (!reportsByDate.has(date)) {
+                if (!freshExportLoaded && !reportsByDate.has(date)) {
                     const localRep = this.getDailyProgressDayReport(date);
                     if (localRep && !localRep.deleted) reportsByDate.set(date, localRep);
                 }
             }
 
+            const seedItems = this.getDailyProgressExportMaterials([...baseSeedItems, ...customSeedItems], to, stockMaterials);
             // Check if selected date range has any actual progress data
             let hasAnyRangeData = false;
             for (const rep of reportsByDate.values()) {
@@ -1063,16 +1141,19 @@ window.DailyProgressModule = {
             // Load template
             let templateBuffer = null;
             try {
-                const res = await fetch('/api/daily-progress/template');
+                const templateFetch = this.dailyProgressExportFetch || fetch;
+                const res = await templateFetch('/api/daily-progress/template');
                 if (res.ok) {
                     templateBuffer = await res.arrayBuffer();
                 } else {
-                    const res2 = await fetch('/api/daily-progress/template');
+                    const res2 = await templateFetch('/api/daily-progress/template');
                     if (res2.ok) templateBuffer = await res2.arrayBuffer();
                 }
             } catch (e) {
+                if (this.dailyProgressExportRequireFresh) throw e;
                 console.warn('[DailyProgress] Fetch template error:', e);
             }
+            if (this.dailyProgressExportRequireFresh && !templateBuffer) throw new Error('Excel template load nahi hua. Retry karein.');
 
             if (!window.ExcelJS) {
                 throw new Error('ExcelJS library load nahi hai. Page refresh karein.');
@@ -1145,7 +1226,7 @@ window.DailyProgressModule = {
                 ws.getCell(totalColLetter + '7').value = 'TOTAL';
                 ws.getCell(totalColLetter + '14').value = 'TOTAL';
 
-                const qtyFmt = (v) => (Math.abs(v - Math.round(v)) < 1e-6 ? '#,##0' : '#,##0.###');
+                const qtyFmt = (v) => (Math.abs(v - Math.round(v)) < 1e-9 ? '#,##0' : '#,##0.######');
 
                 // Clear sample data across day columns (E to totalColLetter), preserving static item master & formatting
                 for (let c = 0; c < 31; c++) {
@@ -1174,26 +1255,8 @@ window.DailyProgressModule = {
                     ws.getCell('A' + r).value = null;
                 }
 
-                // Map template rows by Item Code (preferring matching row when duplicate SAP codes exist)
-                const rowsByCode = new Map();
-                for (let r = 15; r <= 415; r++) {
-                    const code = String(ws.getCell('B' + r).value || '').trim();
-                    if (code) {
-                        if (!rowsByCode.has(code)) rowsByCode.set(code, []);
-                        rowsByCode.get(code).push(r);
-                    }
-                }
-                const resolvedRows = seedItems.map((it) => {
-                    const code = String(it.code || '').trim();
-                    const rowNum = Number(it.row) || 0;
-                    if (rowNum >= 15 && rowNum <= 415) {
-                        const tmplCode = String(ws.getCell('B' + rowNum).value || '').trim();
-                        if (!code || tmplCode === code) return rowNum;
-                    }
-                    const matches = code ? rowsByCode.get(code) : null;
-                    if (matches && matches.length) return matches[0];
-                    return rowNum;
-                });
+                // Template supplies formatting; the contractor stock supplies every row.
+                const resolvedRows = seedItems.map((item, index) => 15 + index);
 
                 // Populate Date-wise Manpower, Machinery, Charges & Quantities
                 const chunkMpTotals = { leader: 0, skilled: 0, unskilled: 0, tractor: 0, augur: 0, room: 0 };
@@ -1233,7 +1296,7 @@ window.DailyProgressModule = {
                     seedItems.forEach((it, idx) => {
                         const targetRow = resolvedRows[idx];
                         if (!targetRow) return;
-                        const q = r && r.quantities && Number(r.quantities[it.id]);
+                        const q = this.getDailyProgressMaterialQuantity(it, r?.quantities);
                         if (q && q > 0) {
                             dayMaterialTotals[i] += q;
                             const qCell = ws.getCell(colLetter + targetRow);
@@ -1266,7 +1329,7 @@ window.DailyProgressModule = {
                     if (targetRow > maxItemRow) maxItemRow = targetRow;
                     const totalConsumedInChunk = chunk.reduce((sum, d) => {
                         const rep = reportsByDate.get(d);
-                        return sum + (Number(rep && rep.quantities && rep.quantities[it.id]) || 0);
+                        return sum + this.getDailyProgressMaterialQuantity(it, rep?.quantities);
                     }, 0);
                     grandTotalMaterials += totalConsumedInChunk;
                     const stock = typeof this.getDailyProgressItemStock === 'function' ? this.getDailyProgressItemStock(it, to) : null;
@@ -1274,7 +1337,7 @@ window.DailyProgressModule = {
                     const isVisible = exportFilter === 'all' ? true : exportFilter === 'issued' ? hasIssued : (hasIssued || totalConsumedInChunk > 0 || !!it.custom);
                     if (isVisible) visibleRowSet.add(targetRow);
                     rowTotalsMap.set(targetRow, (rowTotalsMap.get(targetRow) || 0) + totalConsumedInChunk);
-                    if (it.custom) {
+                    {
                         ws.getCell('B' + targetRow).value = it.code || '';
                         ws.getCell('C' + targetRow).value = it.name || '';
                         ws.getCell('D' + targetRow).value = it.unit || '';
@@ -1288,7 +1351,7 @@ window.DailyProgressModule = {
                 let effectiveGrandRowNum = 416;
                 let effectiveRemarkHdrRow = 418;
                 let effectiveRemarkStartRow = 419;
-                if (exportFilter !== 'all') {
+                {
                     // Unmerge remarks rows before splicing so merges don't point to stale row indices
                     for (let r = 418; r <= 444; r++) {
                         try { ws.unMergeCells(`A${r}:${totalColLetter}${r}`); } catch (_) { }
@@ -1543,7 +1606,8 @@ window.DailyProgressModule = {
 
     getDailyProgressExportQty(itemId, date) {
         const rep = this.getDailyProgressDayReport(date);
-        return (rep && rep.quantities && Number(rep.quantities[itemId])) || 0;
+        const item = this.dailyProgressSeedItems?.find(row => String(row.id) === String(itemId)) || { id: itemId };
+        return this.getDailyProgressMaterialQuantity(item, rep?.quantities);
     },
 
     _getDailyProgressExportTotalsMap() {
@@ -1578,7 +1642,8 @@ window.DailyProgressModule = {
     },
 
     getDailyProgressExportItemTotal(itemId) {
-        return this._getDailyProgressExportTotalsMap().get(String(itemId)) || 0;
+        const item = this.dailyProgressSeedItems?.find(row => String(row.id) === String(itemId)) || { id: itemId };
+        return this.getDailyProgressMaterialQuantity(item, Object.fromEntries(this._getDailyProgressExportTotalsMap()));
     },
 
     getDailyProgressDayManpower(date, key) {
@@ -1591,6 +1656,8 @@ window.DailyProgressModule = {
     },
 
     getDailyProgressExportPreviewItems() {
+        const editKey = JSON.stringify([this.dailyProgressContractorId, this.dailyProgressLocationId, this.dailyProgressExportFrom, this.dailyProgressExportTo, this.dailyProgressExportSearch, this.dailyProgressExportFilter]);
+        if (this.dailyProgressExportEditMode && this._dpExportEditItems?.key === editKey) return this._dpExportEditItems.items;
         const items = this.dailyProgressSeedItems || [];
         const filter = this.dailyProgressExportFilter || 'active'; // 'active', 'issued', 'all'
         const q = String(this.dailyProgressExportSearch || '').trim().toLowerCase();
@@ -1603,6 +1670,7 @@ window.DailyProgressModule = {
         const memo = _getDpMemo(this);
         const cache = memo.preview;
         if (cache && cache.cid === cid && cache.locKey === locKey && cache.from === from && cache.to === to && cache.filter === filter && cache.q === q && cache.items === items && cache.reports === reports && cache.len === reports.length && (now - cache.ts) < 250) {
+            if (this.dailyProgressExportEditMode) this._dpExportEditItems = { key: editKey, items: cache.result };
             return cache.result;
         }
         const totalsMap = this._getDailyProgressExportTotalsMap();
@@ -1622,6 +1690,7 @@ window.DailyProgressModule = {
             return (stock && stock.totalIssued > 0) || totalRangeConsumed > 0;
         });
         memo.preview = { cid, locKey, from, to, filter, q, items, reports, len: reports.length, ts: now, result };
+        if (this.dailyProgressExportEditMode) this._dpExportEditItems = { key: editKey, items: result };
         return result;
     },
 
@@ -1714,27 +1783,69 @@ window.DailyProgressModule = {
     },
 
     async toggleDailyProgressExportEditMode() {
+        if (this.dailyProgressBusy) return false;
         if (this.dailyProgressExportEditMode) {
+            this.commitDailyProgressExportInput();
+            if (typeof this.$nextTick === 'function') await this.$nextTick();
             if (this.dailyProgressExportDirtyDates && this.dailyProgressExportDirtyDates.length) {
-                await this.saveDailyProgressExportEdits();
+                return this.saveDailyProgressExportEdits();
             } else {
                 this.dailyProgressExportEditMode = false;
             }
             return;
         }
         const enable = () => {
+            this.dailyProgressExportSaveError = '';
+            this._dpExportEditItems = null;
             this.dailyProgressExportEditMode = true;
         };
         if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(enable)) return;
         enable();
     },
 
+    commitDailyProgressExportInput() {
+        const input = typeof document !== 'undefined' ? document.activeElement : null;
+        if (input && input.classList.contains('dp-excel-edit-input')) input.blur();
+    },
+
+    async handleDailyProgressExportKeydown(event) {
+        const input = event.target;
+        if (!input || !input.classList.contains('dp-excel-edit-input') || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+        const directions = { Enter: [event.shiftKey ? -1 : 1, 0], ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1], Tab: [0, event.shiftKey ? -1 : 1] };
+        const direction = directions[event.key];
+        if (!direction) return;
+        const table = input.closest('table');
+        const rows = Array.from(table.querySelectorAll('tbody tr')).filter(row => row.querySelector('.dp-excel-edit-input'));
+        const rowIndex = rows.indexOf(input.closest('tr'));
+        const column = Array.from(rows[rowIndex].querySelectorAll('.dp-excel-edit-input')).indexOf(input);
+        let nextRow = rowIndex + direction[0], nextColumn = column + direction[1];
+        if (event.key === 'Tab') {
+            if (nextColumn >= rows[rowIndex].querySelectorAll('.dp-excel-edit-input').length) { nextRow++; nextColumn = 0; }
+            else if (nextColumn < 0 && nextRow > 0) { nextRow--; nextColumn = rows[nextRow].querySelectorAll('.dp-excel-edit-input').length - 1; }
+            // At the sheet boundary let Tab reach the surrounding controls.
+            if (nextRow < 0 || nextRow >= rows.length || nextColumn < 0) { input.blur(); return; }
+        }
+        event.preventDefault();
+        input.blur();
+        if (typeof this.$nextTick === 'function') await this.$nextTick();
+        const updatedRows = Array.from(table.querySelectorAll('tbody tr')).filter(row => row.querySelector('.dp-excel-edit-input'));
+        const target = updatedRows[nextRow]?.querySelectorAll('.dp-excel-edit-input')[nextColumn] || input;
+        if (target.disabled) return;
+        target.focus({ preventScroll: true });
+        target.select();
+        target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    },
+
     _mutateExportReport(date, mutator) {
+        if (this.dailyProgressBusy) return;
+        if (typeof this.invalidateDailyProgressReads === 'function') this.invalidateDailyProgressReads();
+        this.dailyProgressExportSaveError = '';
         const cid = this.dailyProgressContractorId;
         const locKey = this.dailyProgressLocationKey(this.dailyProgressLocationId);
         const normD = this.normalizeDailyProgressDate(date) || date;
         const reports = [...((this.dailyProgressData && this.dailyProgressData.reports) || [])];
-        const idx = reports.findIndex(r => r && r.contractorId === cid && this.dailyProgressLocationKey(r.locationId) === locKey && (r.date === date || this.normalizeDailyProgressDate(r.date) === normD));
+        const existing = this.getDailyProgressDayReport(normD);
+        const idx = existing ? reports.indexOf(existing) : -1;
         const base = idx >= 0 ? { ...reports[idx], quantities: { ...(reports[idx].quantities || {}) }, manpower: { ...(reports[idx].manpower || {}) } } : {
             contractorId: cid, date: normD, locationId: locKey, locationName: this.dailyProgressLocationName(),
             quantities: {}, manpower: { leader: 0, skilled: 0, unskilled: 0, tractor: 0, augur: 0, room: 0 }, remarks: '', version: 0
@@ -1751,6 +1862,8 @@ window.DailyProgressModule = {
     setDailyProgressExportCellQty(itemId, date, rawVal) {
         const val = Math.max(0, Number(rawVal) || 0);
         this._mutateExportReport(date, rep => {
+            const item = this.dailyProgressSeedItems?.find(row => String(row.id) === String(itemId));
+            for (const id of item?.quantityIds || []) delete rep.quantities[id];
             if (val > 0) rep.quantities[itemId] = val;
             else delete rep.quantities[itemId];
         });
@@ -1764,24 +1877,31 @@ window.DailyProgressModule = {
     },
 
     async saveDailyProgressExportEdits() {
+        if (this.dailyProgressBusy) return false;
+        this.commitDailyProgressExportInput();
+        if (typeof this.$nextTick === 'function') await this.$nextTick();
         const dates = [...(this.dailyProgressExportDirtyDates || [])];
         if (!dates.length) return;
         const cid = this.dailyProgressContractorId;
         const locationId = this.dailyProgressLocationKey(this.dailyProgressLocationId);
         const locationName = this.dailyProgressLocationName();
         const saveAction = async () => {
+            if (this.dailyProgressBusy) return false;
+            this.dailyProgressExportSaveError = '';
+            if (typeof this.invalidateDailyProgressReads === 'function') this.invalidateDailyProgressReads();
             if (typeof this.startTaskProgress === 'function') this.startTaskProgress('Saving Export Sheet Edits', `0 / ${dates.length} dates...`, 10);
             this.dailyProgressBusy = true;
             let saved = 0;
             try {
                 for (const dt of dates) {
                     const rep = this.getDailyProgressDayReport(dt);
-                    if (!rep) continue;
+                    if (!rep) throw new Error(dt + ': Edited report missing. Changes pending hain.');
                     let status = await this.dailyProgressRequest('claim', { contractorId: cid, date: dt, locationId });
                     if (status && status.state === 'final') {
                         await this.dailyProgressRequest('reopen', { contractorId: cid, date: dt, locationId });
                         status = await this.dailyProgressRequest('claim', { contractorId: cid, date: dt, locationId });
                     }
+                    if (!status || !status.editable) throw new Error(dt + ': Koi aur is entry ko edit kar raha hai. Changes pending hain.');
                     const requestId = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
                         ? crypto.randomUUID()
                         : ('exp_' + Date.now() + '_' + Math.random().toString(36).slice(2));
@@ -1796,9 +1916,10 @@ window.DailyProgressModule = {
                         requestId,
                         final: true
                     });
+                    if (!res || res.success === false) throw new Error(dt + ': Server ne save confirm nahi kiya.');
                     if (res) {
                         const reports = [...((this.dailyProgressData && this.dailyProgressData.reports) || [])];
-                        const idx = reports.findIndex(r => r && r.contractorId === cid && this.dailyProgressLocationKey(r.locationId) === locationId && r.date === dt);
+                        const idx = reports.indexOf(rep);
                         const updated = {
                             ...(idx >= 0 ? reports[idx] : rep),
                             ...(res.report || {}),
@@ -1811,6 +1932,7 @@ window.DailyProgressModule = {
                         this.dailyProgressData = { ...this.dailyProgressData, reports };
                     }
                     saved++;
+                    this.dailyProgressExportDirtyDates = (this.dailyProgressExportDirtyDates || []).filter(date => date !== dt);
                     if (typeof this.updateTaskProgress === 'function') this.updateTaskProgress(Math.round((saved / dates.length) * 95), `${saved} / ${dates.length} dates saved...`);
                 }
                 this.dailyProgressExportDirtyDates = [];
@@ -1824,6 +1946,11 @@ window.DailyProgressModule = {
                     this.loadDailyProgressReportForDate(this.dailyProgressDate);
                 }
                 this.showToast(`${saved} dates ke changes save ho gaye!`, 'Check');
+                return true;
+            } catch (error) {
+                this.dailyProgressExportSaveError = `${saved} / ${dates.length} dates saved. ${error.message || 'Save failed.'} Baaki changes pending hain; Save dobara karein.`;
+                this.showToast(this.dailyProgressExportSaveError, 'Alert');
+                return false;
             } finally {
                 this.dailyProgressBusy = false;
                 if (typeof this.finishTaskProgress === 'function') this.finishTaskProgress();
@@ -1945,6 +2072,12 @@ window.DailyProgressModule = {
         }
     },
 
+    copyDailyProgressExcelShareLink() {
+        const cid = this.dailyProgressContractorId || this.selectedContractorId || '';
+        if (!cid) return this.showToast('Pehle contractor select karein.', 'Alert');
+        const params = new URLSearchParams({ contractor: cid, tab: 'download', from: this.dailyProgressExportFrom || '', to: this.dailyProgressExportTo || '', location: this.dailyProgressLocationKey(this.dailyProgressLocationId) });
+        return this.copyDailyProgressShareUrl(window.location.origin + '/daily-progress.html?' + params.toString());
+    },
     copyDailyProgressShareLink() {
         this.openDailyProgressShareModal();
         const cid = this.dailyProgressContractorId || this.selectedContractorId || (this.dailyProgressActiveContractor && this.dailyProgressActiveContractor.id) || '';
@@ -1952,4 +2085,25 @@ window.DailyProgressModule = {
 
         return this.copyDailyProgressShareUrl(url);
     }
+};
+
+// Both share portals use the admin workbook renderer and template.
+window.DailyProgressModule.downloadSharedExcel = async function (options) {
+    const contractor = options.contractor || {};
+    const ctx = Object.assign({}, window.DailyProgressModule, {
+        dailyProgressDirty: !!options.dirty, dailyProgressContractorId: contractor.id,
+        dailyProgressLocationId: options.locationId, dailyProgressExportFrom: options.from,
+        dailyProgressExportTo: options.to, dailyProgressExportFilter: options.filter || 'active',
+        dailyProgressExportItems: options.items || [], dailyProgressExportFetch: options.fetch,
+        dailyProgressExportRequireFresh: true,
+        dailyProgressData: { contractors: [contractor], reports: options.reports || [] },
+        getDailyProgressExportFeederName: () => options.feederName || '',
+        dailyProgressLocationName: () => options.locationName || '',
+        getDailyProgressItemStock: options.getStock || (() => null),
+        getDailyProgressExportMaterialMetadata: options.getMaterial,
+        showToast: options.showToast || (() => {})
+    });
+    options.onBusy?.(true);
+    try { return await ctx.downloadDailyProgressExcel(); }
+    finally { options.onBusy?.(false); }
 };

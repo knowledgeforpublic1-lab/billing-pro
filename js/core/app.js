@@ -512,6 +512,7 @@
                 dailyProgressHistorySelectedKeys: [],
                 dailyProgressExportEditMode: false,
                 dailyProgressExportDirtyDates: [],
+                dailyProgressExportSaveError: '',
                 dailyProgressNewItemForm: { code: '', name: '', unit: 'No' },
                 dailyProgressContractorId: 'mangesh-sonwane',
                 dailyProgressData: null,
@@ -549,6 +550,7 @@
                 })(),
                 dailyProgressExportPreset: 'current_month',
                 dailyProgressExportFilter: 'active',
+                dailyProgressExportRequireFresh: true,
                 dailyProgressExportSearch: '',
                 dailyProgressNewIssue: { date: '', itemId: '15', quantity: '', reference: '' },
                 dailyProgressNewContractor: { name: '', project: 'Gadchiroli (T-10)', feeder: 'ANGARA', engineer: 'AMIT GOMASE' },
@@ -1325,7 +1327,7 @@
             dailyProgressSeedItems() {
                 const base = (window.DailyProgressSeed && window.DailyProgressSeed.items) || [];
                 const custom = (this.dailyProgressData && Array.isArray(this.dailyProgressData.customItems)) ? this.dailyProgressData.customItems : [];
-                const combined = custom.length ? [...base, ...custom] : [...base];
+                const combined = [...base, ...custom].map(item => ({ ...item }));
                 // Also include any issued SAP material codes for the active contractor that aren't in the static seed
                 const cid = this.dailyProgressContractorId;
                 const sapRoot = (typeof window !== 'undefined' && (window.ContractorSapStock || window.__customSapStock || window.DefaultContractorSapStock)) || null;
@@ -1341,7 +1343,14 @@
                         if (!candidateKeys.has(normFn(k)) && !candidateKeys.has(normFn(block.contractorName))) continue;
                         for (const [code, mat] of Object.entries(block.materials)) {
                             const cleanCode = String(code || (mat && mat.code) || '').trim();
-                            if (!cleanCode || knownCodes.has(cleanCode)) continue;
+                            if (!cleanCode) continue;
+                            if (knownCodes.has(cleanCode)) {
+                                // Keep stable entry IDs while matching the stock description.
+                                for (const item of combined) {
+                                    if (String(item.code || '').trim() === cleanCode && mat?.desc) item.name = mat.desc;
+                                }
+                                continue;
+                            }
                             if (Number((mat && (mat.netIssue !== undefined ? mat.netIssue : mat.issuedQty)) || 0) <= 0) continue;
                             knownCodes.add(cleanCode);
                             nextRow++;
@@ -1356,7 +1365,8 @@
                         }
                     }
                 }
-                return combined;
+                return typeof this.getDailyProgressExportMaterials === 'function'
+                    ? this.getDailyProgressExportMaterials(combined, this.dailyProgressDate) : combined;
             },
             dailyProgressActiveContractor() {
                 const list = this.dailyProgressContractors || [];
@@ -1707,11 +1717,11 @@
                         if (!matchName && !matchCode) return false;
                     }
                     if (filter === 'entered') {
-                        return Number(enteredMap[it.id]) > 0;
+                        return this.getDailyProgressEntryQty(it) > 0;
                     }
                     if (filter === 'issued') {
                         const stock = typeof this.getDailyProgressItemStock === 'function' ? this.getDailyProgressItemStock(it) : null;
-                        return (stock && stock.totalIssued > 0) || Number(enteredMap[it.id]) > 0;
+                        return (stock && stock.totalIssued > 0) || this.getDailyProgressEntryQty(it) > 0;
                     }
                     if (filter === 'overconsumed') {
                         const stock = typeof this.getDailyProgressItemStock === 'function' ? this.getDailyProgressItemStock(it) : null;

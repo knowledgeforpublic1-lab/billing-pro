@@ -783,6 +783,26 @@ window.PoleScheduleModule = {
         };
     },
 
+    poleScheduleUnitOptions(item) {
+        return [...new Set([item?.unit, 'No.', 'Pair', 'Set', 'Kg.', 'MT', 'Mtr.', 'Km.', 'Cmt.', 'Sqm.', 'Lot'].filter(Boolean))];
+    },
+
+    changePoleScheduleUnit(index, event) {
+        const key = this.selectedPoleScheduleKey || '907';
+        const item = this.poleSchedules?.[key]?.materials?.[index];
+        if (!item) return;
+        const unit = String(event?.target?.value || '').trim();
+        const reset = () => { if (event?.target) event.target.value = item.unit; };
+        if (this.isFinalized || !this.poleScheduleUnitOptions(item).includes(unit)) { reset(); return; }
+        if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.changePoleScheduleUnit(index, { target: { value: unit } }))) { reset(); return; }
+        if (unit === item.unit) return;
+        item.unit = unit;
+        this.syncPoleScheduleToBillingAndReconciliation(key);
+        this.saveToStorage();
+        if (typeof this.persistPoleSchedulesToMasterFile === 'function') this.persistPoleSchedulesToMasterFile(true);
+        this.showToast('Pole Schedule unit updated: ' + unit, '✅');
+    },
+
     addPoleScheduleLocation() {
         if (typeof this.checkAdminAccess === 'function' && !this.checkAdminAccess(() => this.addPoleScheduleLocation())) return;
         if (this.isFinalized) {
@@ -1235,6 +1255,7 @@ window.PoleScheduleModule = {
 
         // 4. Update Tax Invoice immediately
         try {
+            if (typeof this.syncInvoiceLocationNames === 'function') this.syncInvoiceLocationNames();
             if (typeof this.updateSyncTaxInvoiceFromActivities === 'function') {
                 this.updateSyncTaxInvoiceFromActivities();
             }

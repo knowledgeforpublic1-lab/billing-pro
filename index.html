@@ -105,8 +105,8 @@
         rel="stylesheet">
 
     <link rel="stylesheet" href="css/style.css?v=20261118_master_toggle5">
-<link rel="stylesheet" href="css/sap-theme.css?v=20261118_master_toggle5">
-<link rel="stylesheet" href="css/daily-progress.css?v=20261128_v2">
+<link rel="stylesheet" href="css/sap-theme.css?v=20261130_pole_units">
+<link rel="stylesheet" href="css/daily-progress-edit-20261203.css?v=20261203">
 <link rel="stylesheet" href="css/daily-progress-dashboard-sheet.css?v=20261128_v2">
 </head>
 
@@ -1169,7 +1169,12 @@
                                                     SAP: {{ item.sapDescription }}
                                                 </div>
                                             </td>
-                                            <td class="text-center font-mono font-semibold">{{ item.unit }}</td>
+                                            <td class="text-center font-mono font-semibold">
+                                                <select :value="item.unit" @change="changePoleScheduleUnit(item.origIndex, $event)" :disabled="isFinalized" class="ps-unit-select no-print" title="Change Pole Schedule unit (No., Pair, Set, etc.)">
+                                                    <option v-for="unit in poleScheduleUnitOptions(item)" :key="unit" :value="unit">{{ unit }}</option>
+                                                </select>
+                                                <span class="print-only">{{ item.unit }}</span>
+                                            </td>
 
                                             <!-- Dynamic Location Quantity Input Cells (with Formula Calculations & Excel Key Nav) -->
                                             <td v-for="(loc, lIdx) in getPoleScheduleLocations()" :key="lIdx" class="text-right">
@@ -2194,7 +2199,7 @@
                                                 <div class="dp-qty-field">
                                                     <input type="number"
                                                            :aria-label="'Today consumed: ' + item.name"
-                                                           :value="dailyProgressQuantities[item.id] || ''"
+                                                           :value="getDailyProgressEntryQty(item) || ''"
                                                            @input="onDailyProgressQuantityChange(item.id, $event.target.value)"
                                                            placeholder="0"
                                                            min="0"
@@ -2586,17 +2591,20 @@
                                 </div>
 
                                 <button type="button" class="btn btn-secondary" @click="openDailyProgressAddRowModal" title="Admin: Sheet me nayi material row add karein" style="font-size: 0.69rem; padding: 3px 8px; font-weight: 700; white-space: nowrap;">➕ Add Row</button>
-                                <button type="button" class="btn" :class="dailyProgressExportEditMode ? 'btn-primary' : 'btn-secondary'" @click="toggleDailyProgressExportEditMode" title="Admin: Sheet me quantity edit karein" style="font-size: 0.69rem; padding: 3px 8px; font-weight: 700; white-space: nowrap;">{{ dailyProgressExportEditMode ? '✅ Done' : '✏️ Edit Qty' }}</button>
+                                <button type="button" class="btn" :class="dailyProgressExportEditMode ? 'btn-primary' : 'btn-secondary'" :disabled="dailyProgressBusy" @click="toggleDailyProgressExportEditMode" title="Admin: Sheet me quantity edit karein" style="font-size: 0.69rem; padding: 3px 8px; font-weight: 700; white-space: nowrap;">{{ dailyProgressBusy && dailyProgressExportEditMode ? '⏳ Saving...' : (dailyProgressExportEditMode ? '✅ Done' : '✏️ Edit Qty') }}</button>
                                 <button v-if="dailyProgressExportDirtyDates && dailyProgressExportDirtyDates.length" type="button" class="btn btn-primary" :disabled="dailyProgressBusy" @click="saveDailyProgressExportEdits" style="font-size: 0.69rem; padding: 3px 9px; font-weight: 800; background: #16a34a; border-color: #15803d; white-space: nowrap;">💾 Save ({{ dailyProgressExportDirtyDates.length }})</button>
                                 <button type="button"
                                         class="btn btn-primary"
                                         :disabled="dailyProgressBusy || dailyProgressLoading || !dailyProgressStockReady || !dailyProgressExportFrom || !dailyProgressExportTo || dailyProgressExportFrom > dailyProgressExportTo"
                                         @click="downloadDailyProgressExcel"
                                         style="font-size: 0.7rem; padding: 4px 10px; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
-                                    <span>{{ dailyProgressBusy ? '⏳ Generating...' : (dailyProgressLoading || !dailyProgressStockReady ? '⏳ Loading Stock...' : '📥 Download Excel') }}</span>
+                                    <span>{{ dailyProgressBusy ? (dailyProgressExportEditMode ? '⏳ Saving...' : '⏳ Generating...') : (dailyProgressLoading || !dailyProgressStockReady ? '⏳ Loading Stock...' : '📥 Download Excel') }}</span>
                                 </button>
                             </div>
                         </div>
+
+                        <p v-if="dailyProgressExportSaveError" role="alert" class="dp-export-save-error">{{ dailyProgressExportSaveError }}</p>
+                        <p v-if="dailyProgressExportEditMode" class="dp-excel-edit-help" role="status">{{ dailyProgressBusy ? 'Saving changes… Please wait.' : 'Enter: next row · Shift+Enter: previous row · Arrow keys: move cells · Tab: next date · Done: save changes' }}</p>
 
                         <!-- Sheet Meta Header -->
                         <div class="dp-excel-meta-bar">
@@ -2613,8 +2621,8 @@
 
                         <!-- Scrollable Excel Sheet Table -->
                         <p class="dp-excel-scroll-hint">Swipe left or right for dates and totals. Material names stay visible.</p>
-                        <div class="dp-excel-table-scroll" :class="{ 'dp-fit-month-scroll': getDailyProgressExportDays().length <= 31 }" tabindex="0" role="region" aria-label="Daily progress sheet; scroll for dates and totals">
-                            <table class="dp-excel-sheet-table" :class="{ 'dp-fit-month': getDailyProgressExportDays().length <= 31 }">
+                        <div class="dp-excel-table-scroll" :class="{ 'dp-fit-month-scroll': !dailyProgressExportEditMode && getDailyProgressExportDays().length <= 31 }" tabindex="0" role="region" aria-label="Daily progress sheet; scroll for dates and totals">
+                            <table class="dp-excel-sheet-table" :class="{ 'dp-fit-month': !dailyProgressExportEditMode && getDailyProgressExportDays().length <= 31, 'dp-excel-editing': dailyProgressExportEditMode }" @keydown="handleDailyProgressExportKeydown">
                                 <thead>
                                     <tr>
                                         <th class="st-row">Row</th>
@@ -2663,7 +2671,7 @@
                                         <td class="st-unit">NOS</td>
                                         <td class="st-issue">-</td>
                                         <td v-for="day in getDailyProgressExportDays()" :key="'ldr-' + day" class="dp-excel-day-cell">
-                                            <input v-if="dailyProgressExportEditMode" type="number" step="1" min="0" :value="getDailyProgressDayManpower(day, 'leader') || ''" @change="setDailyProgressExportManpower('leader', day, $event.target.value)" placeholder="0" style="width: 48px; padding: 2px 4px; font-size: 0.74rem; text-align: center; border: 1px solid #f59e0b; border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
+                                            <input v-if="dailyProgressExportEditMode" class="dp-excel-edit-input" :disabled="dailyProgressBusy" type="text" inputmode="numeric" :value="getDailyProgressDayManpower(day, 'leader') || ''" @change="setDailyProgressExportManpower('leader', day, $event.target.value)" placeholder="0" style="width: 48px; padding: 2px 4px; font-size: 0.74rem; text-align: center; border: 1px solid #f59e0b; border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
                                             <span v-else-if="getDailyProgressDayManpower(day, 'leader') > 0">{{ getDailyProgressDayManpower(day, 'leader') }}</span>
                                             <span v-else class="dp-excel-val-zero">-</span>
                                         </td>
@@ -2680,7 +2688,7 @@
                                         <td class="st-unit">NOS</td>
                                         <td class="st-issue">-</td>
                                         <td v-for="day in getDailyProgressExportDays()" :key="'sk-' + day" class="dp-excel-day-cell">
-                                            <input v-if="dailyProgressExportEditMode" type="number" step="1" min="0" :value="getDailyProgressDayManpower(day, 'skilled') || ''" @change="setDailyProgressExportManpower('skilled', day, $event.target.value)" placeholder="0" style="width: 48px; padding: 2px 4px; font-size: 0.74rem; text-align: center; border: 1px solid #f59e0b; border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
+                                            <input v-if="dailyProgressExportEditMode" class="dp-excel-edit-input" :disabled="dailyProgressBusy" type="text" inputmode="numeric" :value="getDailyProgressDayManpower(day, 'skilled') || ''" @change="setDailyProgressExportManpower('skilled', day, $event.target.value)" placeholder="0" style="width: 48px; padding: 2px 4px; font-size: 0.74rem; text-align: center; border: 1px solid #f59e0b; border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
                                             <span v-else-if="getDailyProgressDayManpower(day, 'skilled') > 0">{{ getDailyProgressDayManpower(day, 'skilled') }}</span>
                                             <span v-else class="dp-excel-val-zero">-</span>
                                         </td>
@@ -2697,7 +2705,7 @@
                                         <td class="st-unit">NOS</td>
                                         <td class="st-issue">-</td>
                                         <td v-for="day in getDailyProgressExportDays()" :key="'unsk-' + day" class="dp-excel-day-cell">
-                                            <input v-if="dailyProgressExportEditMode" type="number" step="1" min="0" :value="getDailyProgressDayManpower(day, 'unskilled') || ''" @change="setDailyProgressExportManpower('unskilled', day, $event.target.value)" placeholder="0" style="width: 48px; padding: 2px 4px; font-size: 0.74rem; text-align: center; border: 1px solid #f59e0b; border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
+                                            <input v-if="dailyProgressExportEditMode" class="dp-excel-edit-input" :disabled="dailyProgressBusy" type="text" inputmode="numeric" :value="getDailyProgressDayManpower(day, 'unskilled') || ''" @change="setDailyProgressExportManpower('unskilled', day, $event.target.value)" placeholder="0" style="width: 48px; padding: 2px 4px; font-size: 0.74rem; text-align: center; border: 1px solid #f59e0b; border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
                                             <span v-else-if="getDailyProgressDayManpower(day, 'unskilled') > 0">{{ getDailyProgressDayManpower(day, 'unskilled') }}</span>
                                             <span v-else class="dp-excel-val-zero">-</span>
                                         </td>
@@ -2720,7 +2728,7 @@
                                             <span v-else style="color: var(--text-muted); opacity: 0.5;">0</span>
                                         </td>
                                         <td v-for="day in getDailyProgressExportDays()" :key="it.id + '-' + day" class="dp-excel-day-cell">
-                                            <input v-if="dailyProgressExportEditMode" type="number" step="any" min="0" :value="getDailyProgressExportQty(it.id, day) || ''" @change="setDailyProgressExportCellQty(it.id, day, $event.target.value)" placeholder="0" style="width: 56px; padding: 2px 4px; font-size: 0.74rem; text-align: right; border: 1px solid #38bdf8; border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
+                                            <input v-if="dailyProgressExportEditMode" class="dp-excel-edit-input" :disabled="dailyProgressBusy" type="text" inputmode="decimal" :value="getDailyProgressExportQty(it.id, day) || ''" @change="setDailyProgressExportCellQty(it.id, day, $event.target.value)" placeholder="0" style="width: 56px; padding: 2px 4px; font-size: 0.74rem; text-align: right; border: 1px solid #38bdf8; border-radius: 4px; background: var(--bg-card); color: var(--text-main);">
                                             <span v-else-if="getDailyProgressExportQty(it.id, day) > 0" class="dp-excel-val">{{ getDailyProgressExportQty(it.id, day) }}</span>
                                             <span v-else class="dp-excel-val-zero">-</span>
                                         </td>
@@ -3348,7 +3356,7 @@
                             <span>🏷️ SAP Item Manager</span>
                             <span class="badge font-mono" style="background: rgba(99, 102, 241, 0.2); color: var(--accent-indigo); font-size: 0.76rem; padding: 2px 8px; border-radius: 999px;">Item #{{ activeSapManagerItem ? activeSapManagerItem.no : '' }}</span>
                         </div>
-                        <div style="font-size: 0.78rem; color: var(--accent-indigo); margin-top: 4px;">Contractor mapping: {{ selectedContractorName || 'Select a contractor' }}</div>
+                        <div style="font-size: 0.78rem; color: var(--accent-indigo); margin-top: 4px;">Shared mapping — last saved changes are the default for all contractors and new bills.</div>
                         <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">
                             {{ activeSapManagerItem ? activeSapManagerItem.desc : '' }}
                         </div>
@@ -5137,7 +5145,7 @@
 
     <!-- Core Storage Engine (IndexedDB + LocalStorage) -->
     <script defer src="js/core/storage.js?v=20261118_review4"></script>
-    <script defer src="js/cloud-datasets.js?v=20261124_stock_formats"></script>
+    <script defer src="js/cloud-datasets.js?v=20261202_admin_recovery"></script>
 
     <!-- Utility Modules -->
     <script defer src="js/utils.js?v=20261117_mobile_users_v10"></script>
@@ -5145,28 +5153,29 @@
     <script defer src="js/history.js?v=20261114_contractor_mapping"></script>
 
     <!-- Feature Modules -->
-    <script defer src="js/sync.js?v=20261118_review4"></script>
+    <script>window.BillingSharedMappingDefaults = true;</script>
+    <script defer src="js/sync-new-bill-20261203.js?v=20261204_delete_loading"></script>
     <script defer src="js/data/reconciliation-stock-aliases.js?v=20261124_stock_identity"></script>
     <script defer src="js/stock-identity.js?v=20261124_stock_identity"></script>
-    <script defer src="js/billing.js?v=20261124_stock_identity"></script>
+    <script defer src="js/billing.js?v=20261130_invoice_locations"></script>
     <script defer src="js/mapping.js?v=20261114_contractor_mapping"></script>
-    <script defer src="js/contractor-mapping.js?v=20261124_mapping_reverify"></script>
+    <script defer src="js/contractor-mapping.js?v=20261130_mapping_units"></script>
     <script defer src="js/reco-layout.js?v=20261114_reco_header"></script>
     <script defer src="js/reco-filters.js?v=20261114_reco_filter_fix"></script>
     <script defer src="js/reco-units.js?v=20261114_conductor_km"></script>
     <script defer src="js/views.js?v=20261117_entry_performance"></script>
     <script defer src="js/export.js?v=20261114_conductor_km"></script>
-    <script defer src="js/pole-schedule.js?v=20261124_location_columns"></script>
-    <script defer src="js/stock-importer.js?v=20261124_stock_identity"></script>
+    <script defer src="js/pole-schedule.js?v=20261130_edit_units"></script>
+    <script defer src="js/stock-importer.js?v=20261202_stock_admin"></script>
     <script defer src="js/old-reco-importer.js?v=20261118_review4"></script>
 
-    <script defer src="js/sap-work-orders.js?v=20261116"></script>
+    <script defer src="js/sap-work-orders.js?v=20261202_wo_visibility"></script>
     <script defer src="js/data/default-daily-progress.js?v=20261116"></script>
     <script defer src="js/share-link.js?v=20261121_locations_share_v3"></script>
-    <script defer src="js/daily-progress.js?v=20261206_date_fix"></script>
-    <script defer src="js/daily-progress-access.js?v=20261121_auto_lock_v1"></script>
+    <script defer src="js/daily-progress-edit-20261203.js?v=20261206_date_fix"></script>
+    <script defer src="js/daily-progress-access-edit-20261203.js?v=20261204_delete_loading"></script>
     <!-- Core Application (creates and mounts Vue app) -->
-    <script defer src="js/core/app.js?v=20261206_date_fix"></script>
+    <script defer src="js/core/app-edit-20261203.js?v=20261206_date_fix"></script>
 </body>
 
 </html>

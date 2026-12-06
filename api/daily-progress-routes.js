@@ -7,13 +7,10 @@ const createService = require('./daily-progress-service');
 const createDrive = require('./daily-drive');
 const crypto = require('node:crypto');
 const { readDailyProgressData, newerReport, reportKey, locationId: normalizeLocation } = require('./daily-progress-data');
+const { canonicalContractorId, normalize: normalizeContractorId } = require('./daily-progress-identities');
 
 function normId(value) {
-    return String(value || '')
-        .toLowerCase()
-        .replace(/^m\/s\.?\s*/i, '')
-        .replace(/[^a-z0-9]/g, '')
-        .replace(/enterp[ei]+ses?|enterises?|eterprises?/g, 'enterprise');
+    return normalizeContractorId(value);
 }
 function mergeContractorByName(map, entry, preferIncomingId = false) {
     if (!entry || (!entry.id && !entry.name)) return;
@@ -189,7 +186,13 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
         seed = sandbox.window.DailyProgressSeed;
     }
     const items = (seed.items || []).map(({ id, name, code, unit, row }) => ({ id, name, code, unit, row }));
-    const service = createService({ db, drive, items });
+    const service = createService({ db, drive, items, async resolveReport(cid, date, locationId) {
+        // Older imports used compact/spelling-variant contractor IDs. Resolve
+        // the same saved report as the aggregate/export readers, without moving data.
+        const data = await readData(true);
+        return data.reports.filter(row => normId(row.contractorId) === normId(cid) && row.date === date && normalizeLocation(row.locationId) === locationId)
+            .reduce((previous, row) => newerReport(previous, row), null);
+    } });
     const locationFor = req => normalizeLocation(req.query.locationId || req.body?.locationId || req.body?.report?.locationId);
     const publicRouter = express.Router();
     const adminRouter = express.Router();
@@ -242,12 +245,12 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
         finally { if (inFlightStockRead === work) inFlightStockRead = null; }
     }
 
-    async function buildContractorStockSlice(query) {
+    async function buildContractorStockSlice(query, forceFresh = true) {
         if (!query || query.length > 150 || !/^[\w .&(),'/-]+$/.test(query)) {
             throw Object.assign(new Error('Invalid contractor'), { status: 400 });
         }
         const [stock, dpConfig] = await Promise.all([
-            currentStock(),
+            currentStock(forceFresh),
             db.getDefaultConfig('dailyProgressData')
         ]);
         const byNorm = stock.byContractorNorm || {};
@@ -326,6 +329,14 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
         });
     }));
     publicRouter.get('/locations', handle(async (req, res) => res.json({ success: true, locations: await service.locations.list(req.dpContractor.id) })));
+    publicRouter.get('/export-data', handle(async (req, res) => {
+        const result = await queryExportData({ startDate: req.query.startDate, endDate: req.query.endDate, contractorId: req.dpContractor.id, locationId: req.query.locationId });
+        res.set('Cache-Control', 'no-store').json({ success: true, ...result });
+    }));
+    publicRouter.get('/template', handle(async (req, res) => {
+        const primary = path.join(__dirname, '../templates/Excel xport formate.xlsx');
+        res.sendFile(fs.existsSync(primary) ? primary : path.join(__dirname, '../public/daily-progress-template.xlsx'));
+    }));
     publicRouter.post('/locations', handle(async (req, res) => {
         const loc = await service.locations.create(req.dpContractor.id, req.body.name, req.dpWorker);
         invalidateDataCache();
@@ -500,7 +511,7 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
                 }
             }
             const reportStates = Array.from(stateMap.values());
-            const result = { contractors: [...contractors.values()], reports: [...reports.values()].filter(row => !row.deleted), issues: [...issues.values()], reportStates };
+            const result = { contractors: [...contractors.values()], reports: canonicalReports([...reports.values()].filter(row => !row.deleted)), issues: [...issues.values()].map(canonicalReport), reportStates: canonicalReports(reportStates) };
             cachedData = result;
             cacheTime = Date.now();
             return result;
@@ -554,7 +565,20 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
         };
     }
 
-    async function queryExportData({ startDate = '', endDate = '', contractorId = '', locationId } = {}) {
+    function canonicalReport(row) {
+        const id = canonicalContractorId(row.contractorId);
+        return id === row.contractorId ? row : { ...row, contractorId: id };
+    }
+    function canonicalReports(rows) {
+        const result = new Map();
+        for (const row of rows) {
+            const report = canonicalReport(row), key = reportKey(report);
+            result.set(key, newerReport(result.get(key), report));
+        }
+        return [...result.values()];
+    }
+
+    async function queryExportData({ startDate = '', endDate = '', contractorId = '', locationId, includeStock = true } = {}) {
         const sDate = /^\d{4}-\d{2}-\d{2}$/.test(startDate || '') ? startDate : '';
         const eDate = /^\d{4}-\d{2}-\d{2}$/.test(endDate || '') ? endDate : '';
         if (sDate && eDate && sDate > eDate) {
@@ -568,7 +592,7 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
                 : db.listDailyRecords('report_'),
             workers.sharedReports(),
             db.listDailyRecords('aux_'),
-            contractorId ? buildContractorStockSlice(contractorId).catch(() => null) : Promise.resolve(null)
+            contractorId && includeStock ? buildContractorStockSlice(contractorId).catch(() => null) : Promise.resolve(null)
         ]);
         const controlledReports = await Promise.all(
             rangeControlRows
@@ -593,14 +617,15 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
             { contractors: base.contractors || [], reports: [...reports.values()].filter(row => !row.deleted), issues: [...issues.values()], reportStates: [] },
             { startDate: sDate, endDate: eDate, contractorId, locationId }
         );
+        const exportedReports = canonicalReports(filtered.reports);
         return {
             startDate: sDate,
             endDate: eDate,
             contractorId: String(contractorId || ''),
             locationId: locationId !== undefined ? normalizeLocation(locationId) : '',
-            count: filtered.reports.length,
-            reports: filtered.reports,
-            issues: filtered.issues,
+            count: exportedReports.length,
+            reports: exportedReports,
+            issues: filtered.issues.map(canonicalReport),
             stock: stockSlice
         };
     }
@@ -620,7 +645,7 @@ module.exports = function dailyRoutes({ db, auth, drive = createDrive(), seed: p
     }));
     adminRouter.get('/stock/:contractorId', auth.requireAdmin, handle(async (req, res) => {
         const query = String(req.params.contractorId || '').trim();
-        const slice = await buildContractorStockSlice(query);
+        const slice = await buildContractorStockSlice(query, false);
         res.json({ success: true, contractorId: query, ...slice });
     }));
     adminRouter.post('/auxiliary', auth.requireAdmin, handle(async (req, res) => {
