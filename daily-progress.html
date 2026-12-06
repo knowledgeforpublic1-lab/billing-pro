@@ -10,7 +10,7 @@
     <link rel="icon" type="image/svg+xml"
         href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230284c7'/%3E%3Cpath d='M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z' fill='%23ffffff'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="css/daily-standalone.css?v=20261124_v1">
-    <link rel="stylesheet" href="css/daily-progress-sheet.css?v=20261124_v1">
+    <link rel="stylesheet" href="css/daily-progress-sheet.css?v=20261206_unit_date">
     <script>
         try {
             var savedThemeMode = localStorage.getItem('billing_theme_mode') || localStorage.getItem('billing_theme') || '';
@@ -206,7 +206,8 @@
                             <div class="date-stepper-compact">
                                 <span class="sheet-date-label">Date</span>
                                 <button type="button" :disabled="busy" @click="navigateDay(-1)" title="Previous Day">◀</button>
-                                <input type="date" :value="selectedDate" @change="changeDate($event)" :disabled="busy" title="Choose date">
+                                <input type="text" class="dp-date-text" inputmode="numeric" maxlength="10" :value="displayDate" @change="changeDate($event)" :disabled="busy" aria-label="Work date, DD/MM/YY" title="DD/MM/YY" placeholder="DD/MM/YY">
+                                <label class="dp-date-calendar" title="Choose date">▦<input type="date" :value="selectedDate" @change="changeDate($event)" :disabled="busy" aria-label="Open work date calendar"></label>
                                 <button type="button" :disabled="busy" @click="navigateDay(1)" title="Next Day">▶</button>
                                 <button type="button" :disabled="busy" class="btn-today-compact" @click="setToday"
                                     title="Jump to Today">Today</button>
@@ -427,6 +428,10 @@
                         </div>
                     </div>
 
+                    <div v-if="materialUnitIssues.length" class="dp-unit-notice" role="status">
+                        <strong>Saved material units need verification. Baaki items ki entry kar sakte hain.</strong>
+                        <div v-for="issue in materialUnitIssues" :key="issue.code">SAP {{ issue.code }}: {{ issue.message }}</div>
+                    </div>
                     <!-- Two-column Entry Layout -->
                     <div class="dp-entry-fields">
                         <div class="entry-layout">
@@ -519,9 +524,10 @@
                                                 <input type="number" min="0" step="any" inputmode="decimal"
                                                     placeholder="0" :value="materialQuantity(item, quantities) || ''"
                                                     :aria-label="'Today consumed: ' + item.name"
-                                                    :disabled="!canEnterLocation || busy || !canEditCurrentDate"
+                                                    :disabled="!canEnterLocation || busy || !canEditCurrentDate || !!materialEntryIssue(item)"
                                                     @input="onQuantityInput(item.id, $event.target.value)">
                                                 <span class="qty-unit-label">{{ item.unit }}</span>
+                                                <small v-if="materialEntryIssue(item)" class="dp-unit-warning" role="status">{{ materialEntryIssue(item) }}</small>
                                             </div>
                                         </div>
 
@@ -733,12 +739,12 @@
                                             style="padding: 12px; text-align: right; font-family: monospace; font-weight: 800; color: #38bdf8;">
                                             {{ getItemStock(item).totalIssued }}</td>
                                         <td style="padding: 12px; text-align: right; font-family: monospace;">{{
-                                            getItemStock(item).totalConsumed }}</td>
+                                            getItemStock(item).totalConsumed === null ? 'Check unit' : getItemStock(item).totalConsumed }}</td>
                                         <td
                                             style="padding: 12px; text-align: right; font-family: monospace; font-weight: 800;">
                                             <span
                                                 :style="{ color: getItemStock(item).balance < 0 ? '#ef4444' : '#4ade80' }">
-                                                {{ getItemStock(item).balance }} {{ item.unit }}
+                                                {{ getItemStock(item).balance === null ? 'Check unit' : getItemStock(item).balance }} {{ item.unit }}
                                             </span>
                                         </td>
                                     </tr>
@@ -1006,13 +1012,15 @@
                                         </td>
                                         <td v-for="day in getExportDays()" :key="it.id + '-' + day"
                                             class="dp-excel-day-cell">
-                                            <span v-if="getExportDayQty(it.id, day) > 0" class="dp-excel-val">
+                                            <span v-if="getExportDayQty(it.id, day) === null" class="dp-unit-warning">Check unit</span>
+                                            <span v-else-if="getExportDayQty(it.id, day) > 0" class="dp-excel-val">
                                                 {{ getExportDayQty(it.id, day) }}
                                             </span>
                                             <span v-else class="dp-excel-val-zero">-</span>
                                         </td>
                                         <td class="dp-excel-tot-col">
-                                            <span v-if="getExportItemTotal(it.id) > 0" style="color: #fbbf24;">
+                                            <span v-if="getExportItemTotal(it.id) === null" class="dp-unit-warning">Check unit</span>
+                                            <span v-else-if="getExportItemTotal(it.id) > 0" style="color: #fbbf24;">
                                                 {{ getExportItemTotal(it.id) }}
                                             </span>
                                             <span v-else style="color: #64748b; opacity: 0.4;">0</span>
@@ -1274,7 +1282,7 @@
     <script src="js/data/default-feeders.js?v=20261124_v1"></script>
     <script src="js/share-link.js?v=20261124_v1"></script>
     <script src="js/daily-progress.js?v=20261206_date_fix"></script>
-    <script src="js/daily-progress-standalone.js?v=20261206_date_fix"></script>
+    <script src="js/daily-progress-standalone.js?v=20261206_unit_date"></script>
     <script>
         window.addEventListener('error', function (e) {
             var el = document.getElementById('app');

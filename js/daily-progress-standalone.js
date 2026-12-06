@@ -198,6 +198,10 @@
         },
 
         computed: {
+            displayDate() {
+                const [year, month, day] = this.selectedDate.split('-');
+                return `${day}/${month}/${year.slice(-2)}`;
+            },
             activeFeederName() {
                 const location = this.activeLocationObj;
                 const contractor = this.activeContractor || {};
@@ -471,6 +475,13 @@
                 const materials = Object.assign({}, ...this.findContractorStockBlocks(this.activeContractor).map(block => block.materials || {}));
                 if (!window.DailyProgressModule?.getDailyProgressExportMaterials) return this.items || [];
                 return window.DailyProgressModule.getDailyProgressExportMaterials.call({}, this.items || [], this.selectedDate, materials);
+            },
+            materialUnitIssues() {
+                const reports = this.contractorReports.filter(row => normDate(row.date) <= this.selectedDate);
+                return this.stockItems.flatMap(item => {
+                    const message = this.materialQuantityIssue(item, this.quantities) || reports.map(row => this.materialQuantityIssue(item, row.quantities)).find(Boolean);
+                    return message ? [{ code: item.code, message }] : [];
+                });
             },
             issuedItemsCount() {
                 return this.stockItems.filter(item => {
@@ -1161,11 +1172,14 @@
                 }
                 const num = Number(val);
                 const material = this.stockItems.find(item => String(item.id) === String(itemId));
+                const issue = material && this.materialEntryIssue(material);
+                if (issue) return this.showToast(issue, 'warning');
                 const retained = { ...this.quantities };
                 for (const id of material?.quantityIds || []) delete retained[id];
                 this.quantities = retained;
                 if (num > 0) {
-                    this.quantities = { ...this.quantities, [itemId]: num };
+                    // Keep the saved ID's original unit when its scale differs from stock.
+                    this.quantities = { ...this.quantities, [itemId]: num / (material?.quantityFactors?.[itemId] ?? 1) };
                 } else {
                     const copy = { ...this.quantities };
                     delete copy[itemId];
@@ -1176,15 +1190,19 @@
 
             changeDate(value) {
                 const field = value && value.target;
-                const next = normDate(field ? field.value : value);
+                const raw = String(field ? field.value : value).trim();
+                const dayFirst = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$/);
+                const next = dayFirst ? `${dayFirst[3].length === 2 ? '20' : ''}${dayFirst[3]}-${dayFirst[2].padStart(2, '0')}-${dayFirst[1].padStart(2, '0')}` : normDate(raw);
                 const parsed = new Date(next + 'T00:00:00Z');
                 const valid = /^\d{4}-\d{2}-\d{2}$/.test(next) && !isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === next;
                 if (!valid || (next !== this.selectedDate && (this.busy || this.dirty))) {
-                    if (field) field.value = this.selectedDate;
+                    if (field) field.value = field.type === 'text' ? this.displayDate : this.selectedDate;
+                    if (!valid) this.showToast('Valid date DD/MM/YY mein chunein.', 'warning');
                     if (valid) this.showToast(this.busy ? 'Save/load poora hone dein, phir date badlein.' : 'Date badalne se pehle current entry save karein.', 'warning');
                     return false;
                 }
                 this.selectedDate = next;
+                if (field && field.type === 'text') field.value = this.displayDate;
                 return true;
             },
 
@@ -1250,11 +1268,12 @@
                 const totalIssued = Math.round((sapIssued + manualIssued) * 1000) / 1000;
 
                 // 3. Total Consumed
-                const totalConsumed = (this.reports || [])
+                const consumption = (this.reports || [])
                     .filter(r => matchesContractor(r.contractorId, actC) && r.date <= curDate)
-                    .reduce((sum, r) => sum + this.materialQuantity(item, r.quantities), 0);
+                    .map(r => this.materialQuantity(item, r.quantities));
+                const totalConsumed = consumption.some(qty => qty === null) ? null : consumption.reduce((sum, qty) => sum + qty, 0);
 
-                const balance = Math.round((totalIssued - totalConsumed) * 1000) / 1000;
+                const balance = totalConsumed === null ? null : Math.round((totalIssued - totalConsumed) * 1000) / 1000;
 
                 return {
                     sapIssued,
@@ -1588,9 +1607,20 @@
             },
 
             materialQuantity(item, quantities) {
+                // Unknown unit conversions must never erase a saved quantity or abort rendering.
+                if (this.materialQuantityIssue(item, quantities)) return null;
                 return window.DailyProgressModule?.getDailyProgressMaterialQuantity
                     ? window.DailyProgressModule.getDailyProgressMaterialQuantity(item, quantities)
                     : Number(quantities?.[item.id]) || 0;
+            },
+            materialQuantityIssue(item, quantities) {
+                const invalid = (item.quantityIds || [item.id]).filter(id => Number(quantities?.[id]) && item.quantityFactors?.[id] === null);
+                if (!invalid.length) return '';
+                return 'Saved: ' + invalid.map(id => `${quantities[id]} ${item.quantityUnits?.[id] || ''}`).join(', ') + ` — stock unit ${item.unit}. Admin se unit verify karayein; saved data safe hai.`;
+            },
+            materialEntryIssue(item) {
+                return this.materialQuantityIssue(item, this.quantities) || (item.quantityFactors?.[item.id] === null
+                    ? `SAP ${item.code}: entry unit aur stock unit ${item.unit} admin se verify karayein.` : '');
             },
             getExportDayQty(itemId, date) {
                 const rep = this.getExportDayReport(date);
@@ -1600,7 +1630,8 @@
 
             getExportItemTotal(itemId) {
                 const days = this.getExportDays();
-                return days.reduce((sum, d) => sum + this.getExportDayQty(itemId, d), 0);
+                const quantities = days.map(d => this.getExportDayQty(itemId, d));
+                return quantities.some(qty => qty === null) ? null : quantities.reduce((sum, qty) => sum + qty, 0);
             },
 
             getExportDayManpower(date, key) {

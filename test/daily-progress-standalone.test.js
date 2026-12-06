@@ -45,6 +45,53 @@ test('reused links open the current IST day, including across UTC midnight and m
     }
 });
 
+test('day-first date entry selects December 5 and rejects invalid days without losing a draft', () => {
+    const { app } = sharePage(() => {});
+    app.selectedDate = '2026-12-06';
+    const field = { type: 'text', value: '05/12/26' };
+    assert.equal(app.changeDate({ target: field }), true);
+    assert.equal(app.selectedDate, '2026-12-05');
+    assert.equal(app.displayDate, '05/12/26');
+    field.value = '31/02/26';
+    assert.equal(app.changeDate({ target: field }), false);
+    assert.equal(field.value, '05/12/26');
+    app.dirty = true; app.quantities = { 15: 7 };
+    field.value = '06/12/2026';
+    assert.equal(app.changeDate({ target: field }), false);
+    assert.equal(field.value, '05/12/26');
+    assert.equal(app.quantities[15], 7);
+});
+
+test('historical SET/NO mismatch cannot blank Parth date entry or overwrite the saved unit', () => {
+    const context = { window: {} };
+    vm.runInNewContext(fs.readFileSync('js/daily-progress.js', 'utf8'), context);
+    const { app, options } = sharePage(() => {}, { window: {
+        location: { search: '?contractor=parthenterises&date=2026-11-27' },
+        DailyProgressModule: context.window.DailyProgressModule
+    } });
+    app.items = [{ id: 15, code: '17000704', name: 'Material', unit: 'SET' }, { id: 16, code: '17000704', name: 'Material', unit: 'NO' }];
+    app.sapStock = { byContractorNorm: { parthenterprise: { materials: { '17000704': { desc: 'Material', uom: 'NO', netIssue: 10 } } } } };
+    app.selectedLocationId = 'site-a';
+    app.reports = [{ contractorId: 'parthenterises', locationId: 'site-a', date: '2026-12-05', quantities: { 15: 2 }, state: 'open' }];
+    app.changeDate('2026-12-05'); options.watch.selectedDate.call(app);
+    const item = app.stockItems[0];
+    assert.equal(app.canEditCurrentDate, true);
+    assert.equal(app.materialQuantity(item, app.quantities), null);
+    assert.match(app.materialUnitIssues[0].message, /2 SET.*stock unit NO/);
+    assert.equal(app.getItemStock(item).totalConsumed, null, 'Unknown consumption must not become zero');
+    assert.equal(app.getItemStock(item).balance, null, 'Unknown balance must not look available');
+    app.onQuantityInput(item.id, 9);
+    assert.equal(app.quantities[15], 2, 'Conflicting unit cannot overwrite the original saved value');
+    app.changeDate('2026-12-06'); options.watch.selectedDate.call(app);
+    assert.equal(app.materialQuantity(item, app.quantities), 0);
+    app.onQuantityInput(item.id, 3);
+    assert.equal(app.quantities[16], 3, 'New day can still accept quantities in the stock unit');
+    assert.equal(app.materialQuantity(item, app.quantities), 3, 'New quantities still render after being saved');
+    assert.equal(app.reports[0].quantities[15], 2);
+    assert.equal(app.getItemStock(item, '2026-12-04').totalConsumed, 0, 'Export date cutoff excludes later conflicts');
+    assert.throws(() => context.window.DailyProgressModule.getDailyProgressMaterialQuantity(item, { 15: 2 }), /conversion verify/, 'Strict Excel conversion still rejects unverified unit arithmetic');
+});
+
 test('saved legacy reports without lock metadata do not crash the date picker', () => {
     const { app, options } = sharePage(() => {});
     app.selectedLocationId = 'site-a';

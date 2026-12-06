@@ -2806,3 +2806,45 @@ body.dp-sheet-page:is(.dark, .dark-mode, [data-theme="dark"]) {
 :is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .mobile-bottom-nav button.active {
   color: #38bdf8 !important;
 }
+
+/* Explicit day-first date text with a separate native calendar hit target. */
+.dp-sheet-page .date-stepper-compact .dp-date-text {
+  border: 0;
+  outline: none;
+  text-align: center;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+.dp-date-calendar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 23px;
+  height: 100%;
+  cursor: pointer;
+}
+.dp-sheet-page .date-stepper-compact .dp-date-calendar input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.dp-unit-notice, .dp-unit-warning {
+  color: #854d0e;
+  background: #fef9c3;
+  border: 1px solid #ca8a04;
+  border-radius: 6px;
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+.dp-unit-notice { margin: 10px 0; font-size: 12px; }
+.dp-unit-warning { display: block; flex-basis: 100%; font-size: 11px; }
+.qty-input-wrap:has(.dp-unit-warning) { flex-wrap: wrap; }
+[data-theme="dark"] .dp-unit-notice, [data-theme="dark"] .dp-unit-warning {
+  color: #fef08a;
+  background: #422006;
+  border-color: #a16207;
+}
