@@ -1373,22 +1373,47 @@ body.dp-sheet-page main .dp-excel-bal-col {
   body.dp-sheet-page main .dp-excel-table-scroll {
     width: 100% !important;
     max-width: 100% !important;
-    overflow-x: hidden !important;
+    overflow-x: auto !important;
     overflow-y: auto !important;
     max-height: calc(100dvh - 215px) !important;
   }
 
-  body.dp-sheet-page main .dp-excel-sheet-table {
+  body.dp-sheet-page main .dp-excel-table-scroll.dp-fit-month-scroll {
+    overflow-x: hidden !important;
+  }
+
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month {
     width: 100% !important;
     min-width: 100% !important;
     max-width: 100% !important;
     table-layout: fixed !important;
   }
 
-  body.dp-sheet-page main .dp-excel-sheet-table th,
-  body.dp-sheet-page main .dp-excel-sheet-table td {
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month th,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month td {
     padding: 3px 1px !important;
     white-space: nowrap !important;
+  }
+
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month th.st-row,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month td.st-row,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month th.st-code,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month td.st-code,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month th.st-name,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month td.st-name,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month th.st-unit,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month td.st-unit,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month th.st-issue,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month td.st-issue {
+    left: auto !important;
+  }
+
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month tbody td.st-row,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month tbody td.st-code,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month tbody td.st-name,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month tbody td.st-unit,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month tbody td.st-issue {
+    position: static !important;
   }
 
   body.dp-sheet-page main .dp-excel-sheet-table th.st-row,
@@ -1403,9 +1428,9 @@ body.dp-sheet-page main .dp-excel-bal-col {
 
   body.dp-sheet-page main .dp-excel-sheet-table th.st-code,
   body.dp-sheet-page main .dp-excel-sheet-table td.st-code {
-    width: 58px !important;
-    min-width: 58px !important;
-    max-width: 58px !important;
+    width: 56px !important;
+    min-width: 56px !important;
+    max-width: 56px !important;
     font-size: 9px !important;
     letter-spacing: -0.2px !important;
     overflow: hidden !important;
@@ -1415,9 +1440,9 @@ body.dp-sheet-page main .dp-excel-bal-col {
 
   body.dp-sheet-page main .dp-excel-sheet-table th.st-name,
   body.dp-sheet-page main .dp-excel-sheet-table td.st-name {
-    width: 170px !important;
-    min-width: 130px !important;
-    max-width: 210px !important;
+    width: 175px !important;
+    min-width: 140px !important;
+    max-width: 200px !important;
     font-size: 10px !important;
     overflow: hidden !important;
     text-overflow: ellipsis !important;
@@ -1445,25 +1470,26 @@ body.dp-sheet-page main .dp-excel-bal-col {
     padding: 3px 2px !important;
   }
 
-  body.dp-sheet-page main .dp-excel-day-hdr,
-  body.dp-sheet-page main .dp-excel-day-cell {
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month .dp-excel-day-hdr,
+  body.dp-sheet-page main .dp-excel-sheet-table.dp-fit-month .dp-excel-day-cell {
     min-width: 0 !important;
     max-width: none !important;
     padding: 2px 0 !important;
     text-align: center !important;
     font-size: 9.5px !important;
+    overflow: hidden !important;
   }
 
   body.dp-sheet-page main .dp-excel-day-hdr .dp-day-num {
-    font-size: 8px !important;
-    opacity: .7 !important;
-    line-height: 1 !important;
+    font-size: 8.5px !important;
+    opacity: .85 !important;
+    line-height: 1.05 !important;
   }
 
   body.dp-sheet-page main .dp-excel-day-hdr .dp-day-name {
-    font-size: 9px !important;
+    font-size: 8px !important;
     font-weight: 700 !important;
-    line-height: 1.1 !important;
+    line-height: 1.05 !important;
     white-space: nowrap !important;
   }
 
@@ -1480,19 +1506,23 @@ body.dp-sheet-page main .dp-excel-bal-col {
     font-size: 8.5px !important;
   }
 
-  body.dp-sheet-page main .dp-excel-tot-col {
-    width: 50px !important;
-    min-width: 46px !important;
-    max-width: 54px !important;
+  body.dp-sheet-page main .dp-excel-tot-col,
+  body.dp-sheet-page main .dp-excel-bal-col {
+    width: 58px !important;
+    min-width: 58px !important;
+    max-width: 58px !important;
     text-align: right !important;
     font-size: 9.5px !important;
     padding: 3px 2px !important;
   }
 
-  body.dp-sheet-page main .dp-excel-bal-col {
-    width: 50px !important;
-    min-width: 46px !important;
-    max-width: 54px !important;
+  body.dp-sheet-page main .dp-excel-sheet-table thead th.dp-excel-tot-col,
+  body.dp-sheet-page main .dp-excel-sheet-table thead th.dp-excel-bal-col {
+    white-space: normal !important;
+    line-height: 1.15 !important;
+    font-size: 8.5px !important;
+    text-align: center !important;
+  }
     text-align: right !important;
     font-size: 9.5px !important;
     padding: 3px 2px !important;

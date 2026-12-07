@@ -9,8 +9,8 @@
         content="Shareable site progress register for tracking daily field operations, net stock issues, material consumption, and manpower.">
     <link rel="icon" type="image/svg+xml"
         href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230284c7'/%3E%3Cpath d='M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z' fill='%23ffffff'/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="css/daily-standalone.css?v=20261206_audit_fix">
-    <link rel="stylesheet" href="css/daily-progress-sheet.css?v=20261206_audit_fix">
+    <link rel="stylesheet" href="css/daily-standalone.css?v=20261207_share_fix">
+    <link rel="stylesheet" href="css/daily-progress-sheet.css?v=20261207_share_fix">
     <script>
         try {
             var savedThemeMode = localStorage.getItem('billing_theme_mode') || localStorage.getItem('billing_theme') || '';
@@ -827,14 +827,12 @@
                                 </div>
                                 <div class="dp-excel-quick-ranges">
                                     <button type="button" @click="setExportRange('selected_month')" title="Selected entry month">Entry Month</button>
-                                    <button type="button" @click="setExportRange('current_month')"
-                                        title="Current Month">This Month</button>
-                                    <button type="button" @click="setExportRange('prev_month')"
-                                        title="Previous Month">Prev Month</button>
-                                    <button type="button" @click="setExportRange('last30')" title="Last 30 Days">Last 30
-                                        Days</button>
-                                    <button type="button" @click="setExportRange('sep2026')" title="September 2026">Sep
-                                        2026</button>
+                                    <button type="button" @click="setExportRange('today')" title="Today">Today</button>
+                                    <button type="button" @click="setExportRange('yesterday')" title="Yesterday">Yesterday</button>
+                                    <button type="button" @click="setExportRange('this_week')" title="This Week">This Week</button>
+                                    <button type="button" @click="setExportRange('current_month')" title="Current Month">This Month</button>
+                                    <button type="button" @click="setExportRange('prev_month')" title="Previous Month">Last Month</button>
+                                    <button type="button" @click="setExportRange('all_time')" title="All Time">All Time</button>
                                 </div>
                             </div>
 
@@ -879,9 +877,9 @@
                         <!-- Scrollable Excel Sheet Table -->
                         <p class="dp-excel-scroll-hint">Swipe left or right to see dates and totals. Material names stay
                             visible.</p>
-                        <div class="dp-excel-table-scroll" tabindex="0" role="region"
+                        <div class="dp-excel-table-scroll" :class="{ 'dp-fit-month-scroll': getExportDays().length <= 31 }" tabindex="0" role="region"
                             aria-label="Daily progress sheet; scroll horizontally for dates and totals">
-                            <table class="dp-excel-sheet-table">
+                            <table class="dp-excel-sheet-table" :class="{ 'dp-fit-month': getExportDays().length <= 31 }">
                                 <thead>
                                     <tr>
                                         <th class="st-row">Row</th>
@@ -892,10 +890,16 @@
                                             Net Issue</th>
                                         <th v-for="(day, idx) in getExportDays()" :key="day" class="dp-excel-day-hdr"
                                             :title="day">
-                                            <div class="dp-day-num">D{{ idx + 1 }}</div>
-                                            <div class="dp-day-name"><span class="dp-day-dd">{{ day.slice(8)
-                                                    }}</span><span class="dp-day-mmm">-{{
-                                                    formatShortDay(day).split('-')[1] || '' }}</span></div>
+                                            <template v-if="getExportDays().length <= 31">
+                                                <div class="dp-day-num">{{ day.slice(8) }}</div>
+                                                <div class="dp-day-name">{{ formatShortDay(day).split('-')[1] || '' }}</div>
+                                            </template>
+                                            <template v-else>
+                                                <div class="dp-day-num">D{{ idx + 1 }}</div>
+                                                <div class="dp-day-name"><span class="dp-day-dd">{{ day.slice(8)
+                                                        }}</span><span class="dp-day-mmm">-{{
+                                                        formatShortDay(day).split('-')[1] || '' }}</span></div>
+                                            </template>
                                         </th>
                                         <th class="dp-excel-tot-col"
                                             title="Sum of entered consumption across this date range">Range Consumed
@@ -1263,7 +1267,7 @@
     </div>
 
     <!-- Scripts (Standalone, Decoupled from Billing) -->
-    <script src="/js/storage-transport.js?v=20261206_audit_fix"></script>
+    <script src="/js/storage-transport.js?v=20261207_share_fix"></script>
     <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
     <script>
         if (!window.Vue) {
@@ -1271,11 +1275,11 @@
         }
     </script>
     <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-    <script src="js/daily-worker-auth.js?v=20261206_audit_fix"></script>
-    <script src="js/data/default-feeders.js?v=20261206_audit_fix"></script>
-    <script src="js/share-link.js?v=20261206_audit_fix"></script>
-    <script src="js/daily-progress.js?v=20261206_audit_fix"></script>
-    <script src="js/daily-progress-standalone.js?v=20261206_audit_fix"></script>
+    <script src="js/daily-worker-auth.js?v=20261207_share_fix"></script>
+    <script src="js/data/default-feeders.js?v=20261207_share_fix"></script>
+    <script src="js/share-link.js?v=20261207_share_fix"></script>
+    <script src="js/daily-progress.js?v=20261207_share_fix"></script>
+    <script src="js/daily-progress-standalone.js?v=20261207_share_fix"></script>
     <script>
         window.addEventListener('error', function (e) {
             var el = document.getElementById('app');

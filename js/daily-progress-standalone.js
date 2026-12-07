@@ -1689,34 +1689,61 @@
             },
 
             setExportRange(rangeType) {
+                const localYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                const today = getTodayStr();
+                const [tYear, tMonth, tDay] = today.split('-').map(Number);
+                const baseDate = new Date(tYear, tMonth - 1, tDay);
+
                 if (rangeType === 'selected_month') {
                     const [year, month] = this.selectedDate.split('-').map(Number);
                     this.exportFrom = `${year}-${String(month).padStart(2, '0')}-01`;
                     this.exportTo = `${year}-${String(month).padStart(2, '0')}-${new Date(Date.UTC(year, month, 0)).getUTCDate()}`;
                     return;
                 }
-                const now = new Date();
-                const year = now.getFullYear();
-                const month = String(now.getMonth() + 1).padStart(2, '0');
-                if (rangeType === 'current_month' || rangeType === 'this_month') {
-                    const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
-                    this.exportFrom = `${year}-${month}-01`;
-                    this.exportTo = `${year}-${month}-${String(lastDay).padStart(2, '0')}`;
-                } else if (rangeType === 'prev_month') {
-                    const prev = new Date(year, now.getMonth() - 1, 1);
+                if (rangeType === 'today') {
+                    this.exportFrom = today;
+                    this.exportTo = today;
+                } else if (rangeType === 'yesterday') {
+                    const y = new Date(baseDate);
+                    y.setDate(y.getDate() - 1);
+                    const yStr = localYmd(y);
+                    this.exportFrom = yStr;
+                    this.exportTo = yStr;
+                } else if (rangeType === 'this_week') {
+                    const dow = baseDate.getDay();
+                    const diffToMonday = dow === 0 ? -6 : (1 - dow);
+                    const monday = new Date(baseDate);
+                    monday.setDate(monday.getDate() + diffToMonday);
+                    this.exportFrom = localYmd(monday);
+                    this.exportTo = today;
+                } else if (rangeType === 'current_month' || rangeType === 'this_month') {
+                    this.exportFrom = `${tYear}-${String(tMonth).padStart(2, '0')}-01`;
+                    this.exportTo = today;
+                } else if (rangeType === 'prev_month' || rangeType === 'last_month') {
+                    const prev = new Date(tYear, tMonth - 2, 1);
                     const pYear = prev.getFullYear();
                     const pMonth = String(prev.getMonth() + 1).padStart(2, '0');
                     const pLastDay = new Date(pYear, prev.getMonth() + 1, 0).getDate();
                     this.exportFrom = `${pYear}-${pMonth}-01`;
                     this.exportTo = `${pYear}-${pMonth}-${String(pLastDay).padStart(2, '0')}`;
-                } else if (rangeType === 'sep2026') {
-                    this.exportFrom = '2026-09-01';
-                    this.exportTo = '2026-09-30';
+                } else if (rangeType === 'all_time') {
+                    const dates = (this.reports || [])
+                        .filter(r => r && !r.deleted && matchesContractor(this.selectedContractorId, r.contractorId) && this.locationKey(r.locationId) === this.locationKey(this.selectedLocationId))
+                        .map(r => r.date)
+                        .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d || ''))
+                        .sort();
+                    if (dates.length) {
+                        this.exportFrom = dates[0];
+                        this.exportTo = dates[dates.length - 1];
+                    } else {
+                        this.exportFrom = today;
+                        this.exportTo = today;
+                    }
                 } else if (rangeType === 'last30') {
-                    const d30 = new Date();
+                    const d30 = new Date(baseDate);
                     d30.setDate(d30.getDate() - 29);
-                    this.exportFrom = d30.toISOString().slice(0, 10);
-                    this.exportTo = now.toISOString().slice(0, 10);
+                    this.exportFrom = localYmd(d30);
+                    this.exportTo = today;
                 }
             },
 
