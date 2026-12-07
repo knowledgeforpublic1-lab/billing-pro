@@ -1364,6 +1364,97 @@ body.dp-sheet-page main .dp-excel-bal-col {
   font-weight: 800 !important;
 }
 
+/* Dark Theme override for Export table in daily-progress.html */
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-table-scroll,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table {
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table th,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table td {
+  border-right: 1px solid rgba(148, 163, 184, 0.16) !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14) !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table thead th,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table thead th.st-row,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table thead th.st-code,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table thead th.st-name,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table thead th.st-unit,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table thead th.st-issue {
+  background: #172554 !important;
+  color: #bae6fd !important;
+  border-right-color: rgba(56, 189, 248, 0.25) !important;
+  border-bottom: 2px solid #0284c7 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody td.st-row,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody td.st-code,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody td.st-name,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody td.st-unit,
+:is(html.dark, html[data-theme="dark"], body.dp-sheet-page main .dp-excel-sheet-table tbody td.st-issue {
+  background: #0b1324 !important;
+  color: #e2e8f0 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody td.st-row {
+  color: #94a3b8 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody td.st-code {
+  color: #38bdf8 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody td.st-unit {
+  color: #cbd5e1 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody td.st-issue {
+  color: #34d399 !important;
+  border-right: 2px solid #0284c7 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody td.dp-excel-day-cell {
+  background: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody tr:hover td.dp-excel-day-cell,
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-sheet-table tbody tr:hover td.st-name {
+  background: #1e293b !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-val {
+  background: rgba(56, 189, 248, 0.2) !important;
+  color: #7dd3fc !important;
+  border-color: rgba(56, 189, 248, 0.35) !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-val-zero {
+  color: #475569 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-mp-row td {
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #fcd34d !important;
+  border-bottom: 2px solid rgba(245, 158, 11, 0.35) !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-tot-col {
+  background: #111827 !important;
+  color: #fbbf24 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-bal-col {
+  background: #0b1324 !important;
+  color: #34d399 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark-mode) body.dp-sheet-page main .dp-excel-bal-col.dp-excel-bal-negative {
+  color: #f87171 !important;
+}
+
 /* Desktop: entire month on one screen, NO horizontal scroll, vertical scroll active */
 @media(min-width:901px) {
   body.dp-sheet-page main .dp-excel-scroll-hint {
