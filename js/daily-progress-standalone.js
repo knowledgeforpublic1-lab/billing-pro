@@ -301,7 +301,12 @@
                 if (!id || id === 'legacy') return null;
                 const found = (this.locations || []).find(l => l.id === id);
                 if (found) return found;
-                if (typeof window !== 'undefined' && window.DefaultFeeders) return window.DefaultFeeders.get(id);
+                if (typeof window !== 'undefined' && window.DefaultFeeders) {
+                    const def = window.DefaultFeeders.get(id);
+                    if (def) return def;
+                }
+                const rep = (this.contractorReports || []).find(r => locationKey(r.locationId) === id && r.locationName);
+                if (rep) return { id, name: rep.locationName, feeder: rep.locationName };
                 return null;
             },
             isAdmin() {
@@ -616,13 +621,22 @@
                 this.divisionFilter = div || 'ALL';
                 this.subDivisionFilter = 'ALL';
                 this.substationFilter = 'ALL';
+                if (this.selectedLocationId && this.selectedLocationId !== 'legacy' && !this.filteredLocations.some(l => l.id === this.selectedLocationId)) {
+                    this.selectedLocationId = '';
+                }
             },
             setSubDivision(sub) {
                 this.subDivisionFilter = sub || 'ALL';
                 this.substationFilter = 'ALL';
+                if (this.selectedLocationId && this.selectedLocationId !== 'legacy' && !this.filteredLocations.some(l => l.id === this.selectedLocationId)) {
+                    this.selectedLocationId = '';
+                }
             },
             setSubstation(sst) {
                 this.substationFilter = sst || 'ALL';
+                if (this.selectedLocationId && this.selectedLocationId !== 'legacy' && !this.filteredLocations.some(l => l.id === this.selectedLocationId)) {
+                    this.selectedLocationId = '';
+                }
             },
             clearLocationFilters() {
                 this.divisionFilter = 'ALL';
@@ -694,7 +708,11 @@
                 if (this.busy) return;
                 if (this.dirty && !confirm('Discard unsaved changes and switch location?')) return;
                 this.selectedLocationId = id;
+                this.feederSearch = '';
                 this.syncFiltersFromLocation(id);
+                if (id && !this.contractorReports.some(r => locationKey(r.locationId) === locationKey(id))) {
+                    this.fetchLatestReportsSilently(true);
+                }
             },
             async addLocation() {
                 if (this.busy) return;
@@ -1130,17 +1148,17 @@
                 }
             },
 
-            async fetchLatestReportsSilently() {
+            async fetchLatestReportsSilently(forceFresh = false) {
                 if (this._fetchingLatestReport || this.busy || this.dirty) return;
                 this._fetchingLatestReport = true;
                 this._lastSilentFetchAt = Date.now();
-                const cid = this.selectedContractorId, date = this.selectedDate, location = this.selectedLocationId;
+                const cid = this.selectedContractorId;
                 const epoch = this._dataEpoch || 0;
                 try {
-                    const res = await shareFetch('/api/daily-progress/data?t=' + Date.now());
+                    const res = await shareFetch(`/api/daily-progress/data?${forceFresh ? 'fresh=1&' : ''}t=${Date.now()}`);
                     if (res.ok) {
                         const resJson = await res.json();
-                        if (this.dirty || this.busy || cid !== this.selectedContractorId || date !== this.selectedDate || location !== this.selectedLocationId || epoch !== (this._dataEpoch || 0)) return;
+                        if (this.dirty || this.busy || cid !== this.selectedContractorId || epoch !== (this._dataEpoch || 0)) return;
                         if (resJson && resJson.success && resJson.data && Array.isArray(resJson.data.reports)) {
                             const scope = this.activeContractor || {};
                             const permitted = row => this.contractors.some(c => matchesContractor(row.contractorId, c));
@@ -1152,32 +1170,7 @@
                             this.reports = [...reports.values()];
                             this.reportStates = (resJson.data.reportStates || []).filter(r => matchesContractor(r.contractorId, scope));
                             if (Array.isArray(resJson.data.issues)) this.issues = resJson.data.issues.filter(r => matchesContractor(r.contractorId, scope));
-                            const actC = this.activeContractor || {};
-                            const curDate = normDate(this.selectedDate);
-                            const matching = (this.reports || []).filter(r => matchesContractor(r.contractorId, actC) && normDate(r.date) === curDate && locationKey(r.locationId) === locationKey(this.selectedLocationId));
-                            matching.sort((a, b) => {
-                                return Number(b.version || 0) - Number(a.version || 0) ||
-                                    (Date.parse(b.savedAt || b.updatedAt || '') || 0) - (Date.parse(a.savedAt || a.updatedAt || '') || 0);
-                            });
-                            const freshRep = matching[0];
-                            if (!freshRep) {
-                                this.quantities = {};
-                                this.manpower = { leader: 0, skilled: 0, unskilled: 0, tractor: 0, augur: 0, room: 0 };
-                                this.remarks = '';
-                                this.version = (this.reportStates.find(row => matchesContractor(row.contractorId, actC) && row.date === curDate && locationKey(row.locationId) === locationKey(this.selectedLocationId)) || {}).version || 0;
-                            } else if (!this.dirty) {
-                                this.quantities = { ...(freshRep.quantities || {}) };
-                                this.manpower = {
-                                    leader: Number(freshRep.manpower && freshRep.manpower.leader) || 0,
-                                    skilled: Number(freshRep.manpower && freshRep.manpower.skilled) || 0,
-                                    unskilled: Number(freshRep.manpower && freshRep.manpower.unskilled) || 0,
-                                    tractor: Number(freshRep.manpower && freshRep.manpower.tractor) || 0,
-                                    augur: Number(freshRep.manpower && freshRep.manpower.augur) || 0,
-                                    room: Number(freshRep.manpower && freshRep.manpower.room) || 0
-                                };
-                                this.remarks = freshRep.remarks || '';
-                                this.version = freshRep.version || 1;
-                            }
+                            if (!this.dirty) this.loadReportForActiveDate();
                         }
                     }
                 } catch (_) {}
@@ -1529,16 +1522,22 @@
             },
 
             openReport(date, locationId) {
-                const nextLocation = locationId === undefined || locationId === null ? this.selectedLocationId : locationId;
+                const nextLocation = locationId === undefined || locationId === null ? this.selectedLocationId : (locationId === '' ? 'legacy' : locationId);
                 if (this.busy || (this.dirty && (date !== this.selectedDate || nextLocation !== this.selectedLocationId))) {
                     this.showToast('Save the current entry before opening history.', 'warning');
                     return;
                 }
                 if (date && !this.changeDate(date)) return;
-                if (locationId !== undefined && locationId !== null) {
-                    this.selectedLocationId = locationId;
-                    this.syncFiltersFromLocation(locationId);
+                this.feederSearch = '';
+                this.selectedLocationId = nextLocation;
+                if (nextLocation === 'legacy') {
+                    this.divisionFilter = 'ALL';
+                    this.subDivisionFilter = 'ALL';
+                    this.substationFilter = 'ALL';
+                } else {
+                    this.syncFiltersFromLocation(nextLocation);
                 }
+                this.loadReportForActiveDate();
                 this.currentTab = 'entry';
             },
 
