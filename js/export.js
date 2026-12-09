@@ -1587,7 +1587,7 @@ function jsonOut(obj) {
         const metaRows = [
             { label: 'Name of Contractor :-', value: this.getContractorDisplayName() },
             { label: 'Name of Feeder:', value: (typeof this.getEffectiveFeederName === 'function' ? this.getEffectiveFeederName(actKey) : (this.invoiceData.feederName || '')) },
-            { label: 'RA BILL NO.-', value: this.invoiceData.invoiceNo || '' }
+            { label: 'RA BILL NO.-', value: (this.projectMeta && this.projectMeta.raNo) || (this.invoiceData && this.invoiceData.raNo) || (typeof this.effectiveRaNo === 'string' ? this.effectiveRaNo : '') || (this.invoiceData && this.invoiceData.invoiceNo) || '' }
         ];
 
         metaRows.forEach((m, i) => {

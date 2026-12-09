@@ -4958,7 +4958,7 @@
                         </div>
                         <!-- Row 4: RA Bill No -->
                         <div class="ep-row ep-meta-row">
-                            <strong>RA BILL NO.-</strong>&nbsp;{{ invoiceData.invoiceNo || effectiveBillNo || '—' }}
+                            <strong>RA BILL NO.-</strong>&nbsp;{{ (projectMeta && projectMeta.raNo) || invoiceData.raNo || effectiveRaNo || effectiveBillNo || '—' }}
                         </div>
                         <!-- Row 5: Activity Title -->
                         <div class="ep-row ep-meta-row ep-act-title">
