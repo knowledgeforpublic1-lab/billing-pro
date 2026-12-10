@@ -985,16 +985,17 @@ window.ViewsModule = {
     getSapComponentCalculatedRecoQty(item, sItem, actKeyOverride) {
         if (!item) return '0.00';
         const targetUnit = typeof this.getRecoTargetUnit === 'function' ? this.getRecoTargetUnit(item, sItem) : (sItem.uom || item.sapUom);
+        const isKmTarget = typeof this.isRecoKmUnit === 'function' && this.isRecoKmUnit(targetUnit);
         const itemRoundMode = (sItem && sItem.roundMode && sItem.roundMode !== 'default') ? sItem.roundMode : (this.mappingRoundMode || 'none');
         if (sItem && sItem.isManual) {
             const mRaw = (sItem.manualQty !== undefined && sItem.manualQty !== null && sItem.manualQty !== '') ? sItem.manualQty : sItem.qty;
             const evalVal = (typeof this.evalFormula === 'function') ? this.evalFormula(mRaw) : mRaw;
             let recoQty = Number(evalVal);
             if (isNaN(recoQty)) recoQty = 0;
-            if (itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
+            if (!isKmTarget && itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
                 recoQty = this.applyRoundValue(recoQty, itemRoundMode);
             }
-            return (itemRoundMode === 'round' || itemRoundMode === 'ceil' || itemRoundMode === 'floor') ? String(recoQty) : Number(recoQty.toFixed(typeof this.isRecoKmUnit === 'function' && this.isRecoKmUnit(targetUnit) ? 6 : 2)).toString();
+            return (!isKmTarget && (itemRoundMode === 'round' || itemRoundMode === 'ceil' || itemRoundMode === 'floor')) ? String(recoQty) : Number(recoQty.toFixed(isKmTarget ? 6 : 2)).toString();
         }
         let totalActQty = 0;
         const isPoleManager = this.activeSapManagerItem === item && this.activeSapManagerContextType === 'poleSchedule';
@@ -1018,9 +1019,9 @@ window.ViewsModule = {
         const factor = isNaN(Number(factorEval)) ? 1 : Number(factorEval);
         let recoQty = totalActQty * factor;
         if (typeof this.getRecoUnitDivisor === 'function') recoQty /= this.getRecoUnitDivisor(item, sItem, targetUnit);
-        if (itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
+        if (!isKmTarget && itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
             recoQty = this.applyRoundValue(recoQty, itemRoundMode);
         }
-        return (itemRoundMode === 'round' || itemRoundMode === 'ceil' || itemRoundMode === 'floor') ? String(recoQty) : Number(recoQty.toFixed(typeof this.isRecoKmUnit === 'function' && this.isRecoKmUnit(targetUnit) ? 6 : 2)).toString();
+        return (!isKmTarget && (itemRoundMode === 'round' || itemRoundMode === 'ceil' || itemRoundMode === 'floor')) ? String(recoQty) : Number(recoQty.toFixed(isKmTarget ? 6 : 2)).toString();
     }
 };

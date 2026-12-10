@@ -60,4 +60,27 @@ assert.equal(sheet.getCell(excelIndex, activityCol).numFmt, '#,##0.######', 'Exc
 app.reconRows = [];
 const empty = window.ExportModule.addStyledReconciliationToWorkbook.call(app, new ExcelJS.Workbook());
 assert.match(String(empty.getCell(3, 1).value), /0 Items/, 'An empty filter does not export unfiltered data');
+
+// 600 meters in Pole Schedule / Activity must convert to 0.6 KM even when mappingRoundMode is 'ceil' or 'round'
+const appCeil = Object.assign({}, window.RecoUnitModule, window.ViewsModule, {
+    mappingRoundMode: 'ceil',
+    applyRoundValue(val, mode) { return mode === 'ceil' ? Math.ceil(Number(val)) : Math.round(Number(val)); },
+    activities: { '922': { materials: [material('ACT600', 'Rabbit Conductor', 'MTR')] } },
+    activityQuantities: { '922': [[600]] },
+    poleSchedules: { '907': { materials: [material('PS600', 'Covered Conductor 55 SQMM', 'MTR')] } },
+    poleScheduleQuantities: { '907': { 0: { 0: 600 } } },
+    sapMaterialsMaster: [],
+    getContractorSapIssues() { return { materials: { ACT600: { uom: 'KM', netIssue: 5 }, PS600: { uom: 'KM', netIssue: 5 } } }; },
+    getActLocations() { return [{}]; },
+    format2Dec(value) { return Number(value).toFixed(2); }
+});
+const ceilResult = options.computed.pivotReconciliationData.call(appCeil);
+assert.equal(ceilResult.rows.find(r => r.code === 'PS600').totalQty, 0.6, '600m Pole Schedule converts to 0.6 KM, not rounded up to 1');
+assert.equal(ceilResult.rows.find(r => r.code === 'ACT600').totalQty, 0.6, '600m Activity converts to 0.6 KM, not rounded up to 1');
+appCeil.activeSapManagerItem = appCeil.poleSchedules['907'].materials[0];
+appCeil.activeSapManagerContextType = 'poleSchedule';
+appCeil.activeSapManagerContextKey = '907';
+appCeil.activeSapManagerOrigIndex = 0;
+assert.equal(appCeil.getSapComponentCalculatedRecoQty(appCeil.poleSchedules['907'].materials[0], appCeil.poleSchedules['907'].materials[0].sapItems[0]), '0.6', 'SAP Manager preview shows 0.6 KM, not 1');
+
 console.log('Conductor units: metre -> KM, issued UOM, multiple locations, precision, manual/already-KM handling, previews and Excel passed.');

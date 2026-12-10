@@ -1077,12 +1077,14 @@
                                         }
                                         if (typeof this.getRecoUnitDivisor === 'function') finalQty /= this.getRecoUnitDivisor(m, s, sapMap[s.code].uom);
                                     }
+                                    const targetSapUom = sapMap[s.code].uom;
+                                    const isKmTarget = typeof this.isRecoKmUnit === 'function' && this.isRecoKmUnit(targetSapUom);
                                     const itemRoundMode = (s.roundMode && s.roundMode !== 'default') ? s.roundMode : (this.mappingRoundMode || 'none');
-                                    if (itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
+                                    if (!isKmTarget && itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
                                         finalQty = this.applyRoundValue(finalQty, itemRoundMode);
                                     }
 
-                                    finalQty = typeof this.roundRecoQuantity === 'function' ? this.roundRecoQuantity(finalQty, sapMap[s.code].uom) : Math.round(finalQty * 100) / 100;
+                                    finalQty = typeof this.roundRecoQuantity === 'function' ? this.roundRecoQuantity(finalQty, targetSapUom) : Math.round(finalQty * 100) / 100;
                                     sapMap[s.code].totalQty += finalQty;
 
                                     if (!sapMap[s.code].activities[columnKey]) {
@@ -1164,12 +1166,14 @@
                                             }
                                             if (typeof this.getRecoUnitDivisor === 'function') finalQty /= this.getRecoUnitDivisor(m, s, sapMap[s.code].uom);
                                         }
+                                        const targetSapUom = sapMap[s.code].uom;
+                                        const isKmTarget = typeof this.isRecoKmUnit === 'function' && this.isRecoKmUnit(targetSapUom);
                                         const itemRoundMode = (s.roundMode && s.roundMode !== 'default') ? s.roundMode : (this.mappingRoundMode || 'none');
-                                        if (itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
+                                        if (!isKmTarget && itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
                                             finalQty = this.applyRoundValue(finalQty, itemRoundMode);
                                         }
 
-                                        finalQty = typeof this.roundRecoQuantity === 'function' ? this.roundRecoQuantity(finalQty, sapMap[s.code].uom) : Math.round(finalQty * 100) / 100;
+                                        finalQty = typeof this.roundRecoQuantity === 'function' ? this.roundRecoQuantity(finalQty, targetSapUom) : Math.round(finalQty * 100) / 100;
                                         sapMap[s.code].totalQty += finalQty;
 
                                         if (!sapMap[s.code].activities[columnKey]) {
