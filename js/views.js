@@ -995,7 +995,7 @@ window.ViewsModule = {
             if (!isKmTarget && itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
                 recoQty = this.applyRoundValue(recoQty, itemRoundMode);
             }
-            return (!isKmTarget && (itemRoundMode === 'round' || itemRoundMode === 'ceil' || itemRoundMode === 'floor')) ? String(recoQty) : Number(recoQty.toFixed(isKmTarget ? 6 : 2)).toString();
+            return (!isKmTarget && (itemRoundMode === 'round' || itemRoundMode === 'ceil' || itemRoundMode === 'floor')) ? String(recoQty) : (isKmTarget && typeof this.roundRecoQuantity === 'function' ? String(this.roundRecoQuantity(recoQty, targetUnit)) : Number(recoQty.toFixed(isKmTarget ? 3 : 2)).toString());
         }
         let totalActQty = 0;
         const isPoleManager = this.activeSapManagerItem === item && this.activeSapManagerContextType === 'poleSchedule';
@@ -1022,6 +1022,6 @@ window.ViewsModule = {
         if (!isKmTarget && itemRoundMode && itemRoundMode !== 'none' && typeof this.applyRoundValue === 'function') {
             recoQty = this.applyRoundValue(recoQty, itemRoundMode);
         }
-        return (!isKmTarget && (itemRoundMode === 'round' || itemRoundMode === 'ceil' || itemRoundMode === 'floor')) ? String(recoQty) : Number(recoQty.toFixed(isKmTarget ? 6 : 2)).toString();
+        return (!isKmTarget && (itemRoundMode === 'round' || itemRoundMode === 'ceil' || itemRoundMode === 'floor')) ? String(recoQty) : (isKmTarget && typeof this.roundRecoQuantity === 'function' ? String(this.roundRecoQuantity(recoQty, targetUnit)) : Number(recoQty.toFixed(isKmTarget ? 3 : 2)).toString());
     }
 };

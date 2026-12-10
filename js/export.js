@@ -359,7 +359,7 @@ window.ExportModule = {
 
             row.eachCell((c, colNum) => {
                 c.border = thinBorder;
-                if (colNum >= 5 && typeof this.isRecoKmUnit === 'function' && this.isRecoKmUnit(rowObj.uom)) c.numFmt = '#,##0.######';
+                if (colNum >= 5 && typeof this.isRecoKmUnit === 'function' && this.isRecoKmUnit(rowObj.uom)) c.numFmt = '#,##0.###';
                 c.alignment = { vertical: 'middle' };
                 if (colNum === 3) {
                     c.alignment.horizontal = 'left';

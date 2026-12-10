@@ -15,7 +15,7 @@ window.RecoUnitModule = {
         return /\bconductors?\b/i.test(text) ? 1000 : 1;
     },
     roundRecoQuantity(value, unit) {
-        const scale = this.isRecoKmUnit(unit) ? 1000000 : 100;
+        const scale = this.isRecoKmUnit(unit) ? 1000 : 100;
         return Math.round((Number(value) || 0) * scale) / scale;
     },
     formatRecoQuantity(value, row) {
