@@ -12,7 +12,7 @@ window.RecoUnitModule = {
         const master = (this.sapMaterialsMaster || []).find(row => String(row.code) === String(component && component.code));
         const text = [material.desc, material.sapDescription, component && component.desc, master && master.desc].filter(Boolean).join(' ');
         if (/\b(?:clamps?|connectors?|sleeves?|hardware|insulators?|lugs?)\b/i.test(text)) return 1;
-        return /\bconductors?\b/i.test(text) && /\b(?:cover(?:ed)?|rabb?it)\b/i.test(text) ? 1000 : 1;
+        return /\bconductors?\b/i.test(text) ? 1000 : 1;
     },
     roundRecoQuantity(value, unit) {
         const scale = this.isRecoKmUnit(unit) ? 1000000 : 100;

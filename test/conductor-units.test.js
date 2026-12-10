@@ -61,22 +61,27 @@ app.reconRows = [];
 const empty = window.ExportModule.addStyledReconciliationToWorkbook.call(app, new ExcelJS.Workbook());
 assert.match(String(empty.getCell(3, 1).value), /0 Items/, 'An empty filter does not export unfiltered data');
 
-// 600 meters in Pole Schedule / Activity must convert to 0.6 KM even when mappingRoundMode is 'ceil' or 'round'
+// 600 meters in Pole Schedule / Activity must convert to 0.6 KM even when mappingRoundMode is 'ceil' or 'round',
+// and ACSR Weasel Conductor (230 Rmt) must convert to 0.23 KM (not 230 KM)
 const appCeil = Object.assign({}, window.RecoUnitModule, window.ViewsModule, {
     mappingRoundMode: 'ceil',
     applyRoundValue(val, mode) { return mode === 'ceil' ? Math.ceil(Number(val)) : Math.round(Number(val)); },
-    activities: { '922': { materials: [material('ACT600', 'Rabbit Conductor', 'MTR')] } },
-    activityQuantities: { '922': [[600]] },
+    activities: {
+        '922': { materials: [material('ACT600', 'Rabbit Conductor', 'MTR')] },
+        '1425A': { materials: [material('17000120', 'ACSR WEASEL CONDUCTOR', 'Rmt')] }
+    },
+    activityQuantities: { '922': [[600]], '1425A': [[230]] },
     poleSchedules: { '907': { materials: [material('PS600', 'Covered Conductor 55 SQMM', 'MTR')] } },
     poleScheduleQuantities: { '907': { 0: { 0: 600 } } },
     sapMaterialsMaster: [],
-    getContractorSapIssues() { return { materials: { ACT600: { uom: 'KM', netIssue: 5 }, PS600: { uom: 'KM', netIssue: 5 } } }; },
+    getContractorSapIssues() { return { materials: { ACT600: { uom: 'KM', netIssue: 5 }, PS600: { uom: 'KM', netIssue: 5 }, '17000120': { uom: 'KM', netIssue: 3.223 } } }; },
     getActLocations() { return [{}]; },
     format2Dec(value) { return Number(value).toFixed(2); }
 });
 const ceilResult = options.computed.pivotReconciliationData.call(appCeil);
 assert.equal(ceilResult.rows.find(r => r.code === 'PS600').totalQty, 0.6, '600m Pole Schedule converts to 0.6 KM, not rounded up to 1');
 assert.equal(ceilResult.rows.find(r => r.code === 'ACT600').totalQty, 0.6, '600m Activity converts to 0.6 KM, not rounded up to 1');
+assert.equal(ceilResult.rows.find(r => r.code === '17000120').totalQty, 0.23, '230 Rmt ACSR Weasel Conductor converts to 0.23 KM, not 230 KM');
 appCeil.activeSapManagerItem = appCeil.poleSchedules['907'].materials[0];
 appCeil.activeSapManagerContextType = 'poleSchedule';
 appCeil.activeSapManagerContextKey = '907';
