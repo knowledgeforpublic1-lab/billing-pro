@@ -285,6 +285,9 @@ window.BillingModule = {
         if (actKey === '907') {
             const q907 = this.getActivity907InvoiceQty();
             actQty = q907 > 0 ? q907 : 1.00;
+        } else if (actKey === '934A' && typeof this.getActivity934AInvoiceQty === 'function') {
+            const q934A = this.getActivity934AInvoiceQty();
+            actQty = q934A > 0 ? q934A : 1.00;
         }
 
         if (!Array.isArray(this.invoiceData.items)) {
@@ -304,6 +307,9 @@ window.BillingModule = {
             if (actKey === '907') {
                 const q907 = this.getActivity907InvoiceQty();
                 if (q907 > 0) existing.qty = q907;
+            } else if (actKey === '934A' && typeof this.getActivity934AInvoiceQty === 'function') {
+                const q934A = this.getActivity934AInvoiceQty();
+                if (q934A > 0) existing.qty = q934A;
             }
             this.showToast(`Activity ${actKey} already in invoice! Amount updated: ${this.formatCurrency(existing.amount)}`, 'Refresh');
         } else {
@@ -410,6 +416,7 @@ window.BillingModule = {
         const billedSet = new Set(billedKeys);
         const qtyFor = (k) => {
             if (k === '907') { const q = this.getActivity907InvoiceQty(); return q > 0 ? q : 1.00; }
+            if (k === '934A' && typeof this.getActivity934AInvoiceQty === 'function') { const q = this.getActivity934AInvoiceQty(); return q > 0 ? q : 1.00; }
             return 1.00;
         };
         const seen = new Set();
@@ -986,6 +993,7 @@ window.BillingModule = {
                 const aaacIdx = psSched.materials.findIndex(m => {
                     if (!m || !m.desc) return false;
                     const d = m.desc.toUpperCase();
+                    if (d.includes('HARDWARE') || d.includes('STRAIN') || d.includes('JOINT') || d.includes('CONNECTOR') || d.includes('CLAMP')) return false;
                     return d.includes('AAAC') && (d.includes('55') || (m.unit || '').toUpperCase().includes('RMT') || (m.unit || '').toUpperCase().includes('MTR'));
                 });
                 if (aaacIdx !== -1) {
@@ -1029,6 +1037,52 @@ window.BillingModule = {
         let div = Number(this.projectMeta && this.projectMeta.aaacDivisor);
         if (!div || isNaN(div) || div <= 0) div = 3150;
         if (rmt > 0 && div > 0) {
+            return Math.round((rmt / div) * 1000) / 1000;
+        }
+        return 0;
+    },
+
+    getActivity934ACoveredTotalRmt() {
+        const isCoveredConductor = (m) => {
+            if (!m) return false;
+            const d = String(m.desc || '').toUpperCase();
+            if (d.includes('HARDWARE') || d.includes('STRAIN') || d.includes('JOINT') || d.includes('CONNECTOR') || d.includes('CLAMP')) return false;
+            const code = String(m.itemCode || '');
+            return code === '17005597' || (d.includes('COVER') && d.includes('CONDUCTOR'));
+        };
+        if (typeof this.getPoleScheduleItemTotalQtyByKey === 'function') {
+            for (const k of ['934A', '934a']) {
+                const psSched = (this.poleSchedules && this.poleSchedules[k]) || (typeof defaultPoleSchedules !== 'undefined' && defaultPoleSchedules[k]);
+                if (psSched && psSched.materials) {
+                    const idx = psSched.materials.findIndex(isCoveredConductor);
+                    if (idx !== -1) {
+                        const psQty = this.getPoleScheduleItemTotalQtyByKey(k, idx);
+                        if (psQty > 0) return psQty;
+                    }
+                }
+            }
+        }
+        const act = this.activities && this.activities['934A'];
+        if (!act || !act.materials) return 0;
+        const matIdx = act.materials.findIndex(isCoveredConductor);
+        if (matIdx === -1) return 0;
+        let totalRmt = 0;
+        const qMatrix = this.activityQuantities ? this.activityQuantities['934A'] : null;
+        if (qMatrix && Array.isArray(qMatrix)) {
+            for (let locIdx = 0; locIdx < this.getActLocations('934A').length; locIdx++) {
+                if (qMatrix[locIdx] && qMatrix[locIdx][matIdx] !== undefined && qMatrix[locIdx][matIdx] !== '') {
+                    const val = parseFloat(qMatrix[locIdx][matIdx]);
+                    if (!isNaN(val)) totalRmt += val;
+                }
+            }
+        }
+        return totalRmt;
+    },
+
+    getActivity934AInvoiceQty() {
+        const rmt = Math.max(0, Number(this.getActivity934ACoveredTotalRmt()) || 0);
+        const div = 3000;
+        if (rmt > 0) {
             return Math.round((rmt / div) * 1000) / 1000;
         }
         return 0;

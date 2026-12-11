@@ -1533,10 +1533,13 @@ window.SyncModule = {
                     this.updateSyncTaxInvoiceFromActivities();
                 } else if (this.invoiceData && Array.isArray(this.invoiceData.items)) {
                     const q907 = this.getActivity907InvoiceQty();
-                    if (q907 > 0) {
+                    const q934A = typeof this.getActivity934AInvoiceQty === 'function' ? this.getActivity934AInvoiceQty() : 0;
+                    if (q907 > 0 || q934A > 0) {
                         this.invoiceData.items.forEach(it => {
-                            if (it.actKey === '907' || (it.desc && /^(?:Activity\s+)?907\s*:/i.test(it.desc))) {
+                            if (q907 > 0 && (it.actKey === '907' || (it.desc && /^(?:Activity\s+)?907\s*:/i.test(it.desc)))) {
                                 if (!it.manual) it.qty = q907;
+                            } else if (q934A > 0 && (it.actKey === '934A' || (it.desc && /^(?:Activity\s+)?934A\s*:/i.test(it.desc)))) {
+                                if (!it.manual) it.qty = q934A;
                             }
                         });
                     }

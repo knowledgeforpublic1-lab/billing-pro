@@ -1504,6 +1504,10 @@
                                         style="font-size: 0.72rem; color: var(--primary); font-weight: 600; margin-top: 2px;">
                                         ⚡ AAAC: {{ getActivity907AaacTotalRmt().toLocaleString() }} Rmt ÷ {{ projectMeta.aaacDivisor }} = {{ it.qty }} KM
                                     </div>
+                                    <div v-else-if="(it.actKey === '934A' || (it.desc && /^(?:Activity\s+)?934A\s*:/i.test(it.desc))) && typeof getActivity934ACoveredTotalRmt === 'function' && getActivity934ACoveredTotalRmt() > 0"
+                                        style="font-size: 0.72rem; color: var(--primary); font-weight: 600; margin-top: 2px;">
+                                        ⚡ Covered Conductor: {{ getActivity934ACoveredTotalRmt().toLocaleString() }} Rmt ÷ 3000 = {{ it.qty }} KM
+                                    </div>
                                 </td>
                                 <td class="text-center">
                                     <input type="text" v-model="it.unit" class="inv-input-clean text-center"
@@ -5154,10 +5158,10 @@
 
     <!-- Feature Modules -->
     <script>window.BillingSharedMappingDefaults = true;</script>
-    <script defer src="js/sync-new-bill-20261203.js?v=20261206_audit_fix"></script>
+    <script defer src="js/sync-new-bill-20261203.js?v=20261211_inv_div"></script>
     <script defer src="js/data/reconciliation-stock-aliases.js?v=20261206_audit_fix"></script>
     <script defer src="js/stock-identity.js?v=20261206_audit_fix"></script>
-    <script defer src="js/billing.js?v=20261206_audit_fix"></script>
+    <script defer src="js/billing.js?v=20261211_inv_div"></script>
     <script defer src="js/mapping.js?v=20261206_audit_fix"></script>
     <script defer src="js/contractor-mapping.js?v=20261206_audit_fix"></script>
     <script defer src="js/reco-layout.js?v=20261206_audit_fix"></script>
@@ -5165,7 +5169,7 @@
     <script defer src="js/reco-units.js?v=20261210_reco_3dec"></script>
     <script defer src="js/views.js?v=20261210_reco_3dec"></script>
     <script defer src="js/export.js?v=20261210_reco_3dec"></script>
-    <script defer src="js/pole-schedule.js?v=20261206_audit_fix"></script>
+    <script defer src="js/pole-schedule.js?v=20261211_inv_div"></script>
     <script defer src="js/stock-importer.js?v=20261206_audit_fix"></script>
     <script defer src="js/old-reco-importer.js?v=20261206_audit_fix"></script>
 

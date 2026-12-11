@@ -1247,6 +1247,9 @@ window.PoleScheduleModule = {
                         if (k === '907' && typeof this.getActivity907InvoiceQty === 'function') {
                             const q907 = this.getActivity907InvoiceQty();
                             if (q907 > 0) absItem.qty = q907;
+                        } else if (k.toUpperCase() === '934A' && typeof this.getActivity934AInvoiceQty === 'function') {
+                            const q934A = this.getActivity934AInvoiceQty();
+                            if (q934A > 0) absItem.qty = q934A;
                         }
                     }
                 }
