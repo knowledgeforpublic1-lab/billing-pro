@@ -2387,23 +2387,19 @@
                 const raw = String(this.contractorSearchQuery || '').trim().toLowerCase();
                 if (!raw) return this.contractorsList;
                 const q = raw.replace(/^m\/s\.?\s*/i, '').trim();
+                if (!q) return this.contractorsList;
                 const tokens = q.split(/\s+/).filter(Boolean);
-                const isSubsequence = (needle, hay) => {
-                    let pos = 0;
-                    for (let i = 0; i < hay.length && pos < needle.length; i++) {
-                        if (hay[i] === needle[pos]) pos++;
-                    }
-                    return pos === needle.length;
-                };
-                return (this.contractorsList || []).filter(f => {
+                const matches = (this.contractorsList || []).filter(f => {
                     const hay = [f.name, f.pan, f.gstin, f.workOrderNo, f.workOrderDate, f.divisionName, f.bankName, f.bankIfsc, f.bankAccountNo, f.projectName]
-                        .map(v => String(v || '').toLowerCase())
-                        .join(' ')
-                        .replace(/^m\/s\.?\s*/i, '');
-                    if (hay.includes(q)) return true;
-                    if (tokens.length > 1) return tokens.every(t => hay.includes(t));
-                    if (q.length >= 4) return isSubsequence(q, hay);
-                    return hay.includes(q);
+                        .map(v => String(v || '').toLowerCase().replace(/^m\/s\.?\s*/i, ''))
+                        .join(' ');
+                    return hay.includes(q) || tokens.every(t => hay.includes(t));
+                });
+                return matches.sort((a, b) => {
+                    const an = String(a.name || '').toLowerCase().replace(/^m\/s\.?\s*/i, '').trim();
+                    const bn = String(b.name || '').toLowerCase().replace(/^m\/s\.?\s*/i, '').trim();
+                    const score = n => n.startsWith(q) ? 0 : (n.includes(q) ? 1 : (tokens.every(t => n.includes(t)) ? 2 : 3));
+                    return score(an) - score(bn);
                 });
             },
             sortedFilteredContractors() {
