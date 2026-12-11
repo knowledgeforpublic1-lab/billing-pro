@@ -3171,10 +3171,10 @@
                                 </td>
 
                                 <td v-for="col in reconColumns" :key="col" class="text-center font-mono font-bold" style="color: #cbd5e1; font-size: 0.85rem;">
-                                    {{ reconTotals.activities[col] > 0 ? reconTotals.activities[col].toLocaleString('en-IN', { maximumFractionDigits: 6 }) : '-' }}
+                                    {{ reconTotals.activities[col] ? reconTotals.activities[col].toLocaleString('en-IN', { maximumFractionDigits: 6 }) : '-' }}
                                 </td>
                                 <td class="text-right font-mono font-bold" style="background: rgba(99, 102, 241, 0.18); color: #c7d2fe; font-size: 0.92rem;">
-                                    {{ reconTotals.thisBill > 0 ? reconTotals.thisBill.toLocaleString('en-IN', { maximumFractionDigits: 6 }) : '-' }}
+                                    {{ reconTotals.thisBill ? reconTotals.thisBill.toLocaleString('en-IN', { maximumFractionDigits: 6 }) : '-' }}
                                 </td>
 
                                 <td class="text-right font-mono font-bold" style="background: rgba(245, 158, 11, 0.20); color: #fde68a; font-size: 0.94rem;">
