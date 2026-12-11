@@ -1009,7 +1009,13 @@
                                 // Read SAP items safely without mutating material state in computed getter
                                 let sItems = (m.sapItems && m.sapItems.length > 0) ? m.sapItems : [];
                                 const defSched = (typeof defaultPoleSchedules !== 'undefined') ? defaultPoleSchedules[actKey] : null;
-                                const defMat = defSched && defSched.materials && defSched.materials[mIdx];
+                                const normPsDesc = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+                                const mDescNorm = normPsDesc(m.desc);
+                                const defMats = (defSched && Array.isArray(defSched.materials)) ? defSched.materials : [];
+                                const byIdx = defMats[mIdx];
+                                const defMat = (byIdx && (!mDescNorm || normPsDesc(byIdx.desc) === mDescNorm))
+                                    ? byIdx
+                                    : (mDescNorm ? defMats.find(dm => dm && !dm.isSection && normPsDesc(dm.desc) === mDescNorm) : null);
                                 const mItemCode = m.itemCode || (defMat && defMat.itemCode);
                                 const mSapDesc = m.sapDescription || (defMat && defMat.sapDescription) || m.desc || mItemCode;
                                 const mSapUom = m.sapUom || (defMat && defMat.sapUom) || m.unit || 'No';
