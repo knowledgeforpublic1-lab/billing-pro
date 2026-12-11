@@ -3807,3 +3807,75 @@ table.pro-table-typo th div {
 @media screen {
   .work:has(.master-recon-workspace) > .apptoolbar { display: none !important; }
 }
+
+/* High-contrast header Logout button & bottom statusbar text across themes */
+.sysbar .portal-logout-btn,
+.sysbar .portal-logout-btn span,
+.sysbar .portal-logout-btn svg {
+  color: #1e293b !important;
+  font-weight: 600;
+}
+.sysbar .portal-logout-btn {
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+}
+.sysbar .portal-logout-btn:hover {
+  background: #fee2e2 !important;
+  border-color: #fca5a5 !important;
+  color: #991b1b !important;
+}
+.sysbar .portal-logout-btn:hover span,
+.sysbar .portal-logout-btn:hover svg {
+  color: #991b1b !important;
+}
+
+html.dark .sysbar .portal-logout-btn,
+html[data-theme="dark"] .sysbar .portal-logout-btn {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #f1f5f9 !important;
+}
+html.dark .sysbar .portal-logout-btn span,
+html.dark .sysbar .portal-logout-btn svg,
+html[data-theme="dark"] .sysbar .portal-logout-btn span,
+html[data-theme="dark"] .sysbar .portal-logout-btn svg {
+  color: #f1f5f9 !important;
+}
+
+html.soft .sysbar .portal-logout-btn,
+html[data-theme="soft"] .sysbar .portal-logout-btn {
+  background: rgba(0, 0, 0, 0.28) !important;
+  border: 1px solid rgba(255, 238, 209, 0.32) !important;
+  color: #fff8ea !important;
+}
+html.soft .sysbar .portal-logout-btn span,
+html.soft .sysbar .portal-logout-btn svg,
+html[data-theme="soft"] .sysbar .portal-logout-btn span,
+html[data-theme="soft"] .sysbar .portal-logout-btn svg {
+  color: #fff8ea !important;
+}
+html.soft .sysbar .portal-logout-btn:hover,
+html[data-theme="soft"] .sysbar .portal-logout-btn:hover {
+  background: rgba(153, 27, 27, 0.72) !important;
+  border-color: #fca5a5 !important;
+}
+
+.statbar .r {
+  color: #cbd5e1 !important;
+}
+html.soft .statbar,
+html[data-theme="soft"] .statbar {
+  background: #ece5d4 !important;
+  border-top-color: #cfc3a6 !important;
+  color: #3f382c !important;
+}
+html.soft .statbar .ok,
+html[data-theme="soft"] .statbar .ok {
+  color: #15803d !important;
+  font-weight: 600 !important;
+}
+html.soft .statbar .r,
+html[data-theme="soft"] .statbar .r {
+  color: #4c4030 !important;
+  font-weight: 500 !important;
+}
