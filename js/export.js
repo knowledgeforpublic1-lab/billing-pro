@@ -341,12 +341,12 @@ window.ExportModule = {
             if (revOn) {
                 rcols.forEach((rc, cIdx) => {
                     const v = (typeof this.reconCellLoc === 'function') ? this.reconCellLoc(rowObj.code, rc) : 0;
-                    row.getCell(midColStart + cIdx).value = v > 0 ? Number(v) : '';
+                    row.getCell(midColStart + cIdx).value = (v !== undefined && v !== null && v !== '' && Number(v) !== 0) ? Number(v) : '';
                 });
             } else {
                 (pData.columns || []).forEach((col, cIdx) => {
                     const v = rowObj.activities && rowObj.activities[col];
-                    row.getCell(midColStart + cIdx).value = v > 0 ? Number(v) : '';
+                    row.getCell(midColStart + cIdx).value = (v !== undefined && v !== null && v !== '' && Number(v) !== 0) ? Number(v) : '';
                 });
             }
 
@@ -354,7 +354,7 @@ window.ExportModule = {
             const thisB = Number(rowObj.totalQty) || 0;
             const bal = (rowObj._bal !== undefined) ? Number(rowObj._bal) : (Math.round((Number(rowObj.sapNetIssue || 0) - thisB) * 100) / 100);
 
-            row.getCell(endColStart).value = thisB > 0 ? thisB : '';
+            row.getCell(endColStart).value = thisB !== 0 ? thisB : '';
             row.getCell(endColStart + 1).value = bal;
 
             row.eachCell((c, colNum) => {

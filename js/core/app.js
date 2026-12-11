@@ -956,7 +956,7 @@
                     ...Object.keys(this.poleScheduleQuantities || {})
                 ]);
                 const hasScheduleQty = key => Object.values(this.poleScheduleQuantities && this.poleScheduleQuantities[key] || {}).some(row =>
-                    Object.values(row || {}).some(raw => Number(typeof this.evalGridFormula === 'function' ? this.evalGridFormula(String(raw)) : raw) > 0));
+                    Object.values(row || {}).some(raw => { const n = Number(typeof this.evalGridFormula === 'function' ? this.evalGridFormula(String(raw)) : raw); return !isNaN(n) && n !== 0; }));
 
                 candidateActKeys.forEach(actKey => {
                     // 🛡️ Departmental Bill is strictly unlinked from Contractor Reconciliation:
@@ -978,7 +978,7 @@
                                     const raw = row[mIdx];
                                     if (raw !== '' && raw !== null && raw !== undefined) {
                                         const n = typeof this.evalGridFormula === 'function' ? Number(this.evalGridFormula(String(raw))) : parseFloat(raw);
-                                        if (!isNaN(n) && n > 0) { hasPsQty = true; break; }
+                                        if (!isNaN(n) && n !== 0) { hasPsQty = true; break; }
                                     }
                                 }
                             }
@@ -1004,7 +1004,7 @@
                                     }
                                 }
 
-                                if (itemTotalQty <= 0) return;
+                                if (itemTotalQty === 0) return;
 
                                 // Read SAP items safely without mutating material state in computed getter
                                 let sItems = (m.sapItems && m.sapItems.length > 0) ? m.sapItems : [];
@@ -1204,7 +1204,7 @@
                         return row;
                     })
                     .filter(row => 
-                        row.totalQty > 0 || 
+                        row.totalQty !== 0 || 
                         Object.keys(row.activities).length > 0 || 
                         (row.sapIssuedQty && row.sapIssuedQty !== 0) || 
                         (row.sapGrossIssue && row.sapGrossIssue !== 0) ||
@@ -2142,7 +2142,7 @@
                     });
                 } else if (this.reconFilterZeroOnly) {
                     filtered = filtered.filter(r => (
-                        r.totalQty > 0 || 
+                        r.totalQty !== 0 || 
                         (r.sapIssuedQty && r.sapIssuedQty !== 0) || 
                         (r.sapGrossIssue && r.sapGrossIssue !== 0) ||
                         (r.sapNetIssue && r.sapNetIssue !== 0) ||
@@ -2185,7 +2185,7 @@
                 try {
                     const rows = (this.pivotReconciliationData && this.pivotReconciliationData.rows) ? this.pivotReconciliationData.rows : [];
                     return rows.filter(r => (
-                        r.totalQty > 0 || 
+                        r.totalQty !== 0 || 
                         (r.sapIssuedQty && r.sapIssuedQty !== 0) || 
                         ((typeof this.getPrevReconQty === 'function') && this.getPrevReconQty(r.code) > 0)
                     )).length;
