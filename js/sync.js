@@ -659,6 +659,7 @@ window.SyncModule = {
         }
         // Pole Schedule quantities are bill data just like Activity quantities.
         this.poleScheduleQuantities = {};
+        this.poleScheduleConcretingSettings = {};
 
         // 1. Reset all Activity Quantities across ALL activities to blank
         this.activityQuantities = {};
@@ -1193,6 +1194,7 @@ window.SyncModule = {
             poleScheduleSubTab: this.poleScheduleSubTab || 'schedule',
             poleScheduleLocations: this.poleScheduleLocations || {},
             poleScheduleQuantities: this.poleScheduleQuantities || {},
+            poleScheduleConcretingSettings: this.poleScheduleConcretingSettings || {},
             poleSchedules: this.poleSchedules || {},
             mappingRoundMode: this.mappingRoundMode || 'none',
             sapMaterialsMaster: this.sapMaterialsMaster,
@@ -1586,6 +1588,7 @@ window.SyncModule = {
                 poleScheduleSubTab: this.poleScheduleSubTab || 'schedule',
                 poleScheduleLocations: this.poleScheduleLocations || {},
                 poleScheduleQuantities: this.poleScheduleQuantities || {},
+                poleScheduleConcretingSettings: this.poleScheduleConcretingSettings || {},
                 poleSchedules: this.poleSchedules || {},
                 mappingRoundMode: this.mappingRoundMode || 'none',
                 sapMaterialsMaster: this.sapMaterialsMaster,
@@ -1880,6 +1883,7 @@ window.SyncModule = {
                 if (parsed.poleScheduleSubTab) this.poleScheduleSubTab = parsed.poleScheduleSubTab;
                 if (parsed.poleScheduleLocations && typeof parsed.poleScheduleLocations === 'object') this.poleScheduleLocations = parsed.poleScheduleLocations;
                 if (parsed.poleScheduleQuantities && typeof parsed.poleScheduleQuantities === 'object') this.poleScheduleQuantities = parsed.poleScheduleQuantities;
+                this.poleScheduleConcretingSettings = (parsed.poleScheduleConcretingSettings && typeof parsed.poleScheduleConcretingSettings === 'object') ? parsed.poleScheduleConcretingSettings : {};
                 if (parsed.poleSchedules && typeof parsed.poleSchedules === 'object') {
                     this.poleSchedules = parsed.poleSchedules;
                 }

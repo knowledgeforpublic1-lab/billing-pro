@@ -401,6 +401,7 @@
                 psAutoStay: true,
                 psAutoMuffing: true,
                 psMuffingSize: 'auto',
+                poleScheduleConcretingSettings: {},
                 alvFillerHeight: 0,
                 stayConcretingUnitVol: 0.125,
                 nutBoltData: [
@@ -2480,6 +2481,26 @@
             },
             selectedAugerRadius() {
                 return parseFloat((this.selectedAugerSize * 0.0254 / 2).toFixed(4));
+            },
+            activePsAugerSize: {
+                get() { return (typeof this.getPoleScheduleConcretingConfig === 'function') ? this.getPoleScheduleConcretingConfig(this.selectedPoleScheduleKey).augerSize : (Number(this.selectedAugerSize) || 22); },
+                set(v) { if (typeof this.setPoleScheduleConcretingField === 'function') this.setPoleScheduleConcretingField(this.selectedPoleScheduleKey, 'augerSize', Number(v) || 22); }
+            },
+            activePsAutoPole: {
+                get() { return (typeof this.getPoleScheduleConcretingConfig === 'function') ? this.getPoleScheduleConcretingConfig(this.selectedPoleScheduleKey).autoPole : (this.psAutoPole !== false); },
+                set(v) { if (typeof this.setPoleScheduleConcretingField === 'function') this.setPoleScheduleConcretingField(this.selectedPoleScheduleKey, 'autoPole', !!v); }
+            },
+            activePsAutoStay: {
+                get() { return (typeof this.getPoleScheduleConcretingConfig === 'function') ? this.getPoleScheduleConcretingConfig(this.selectedPoleScheduleKey).autoStay : (this.psAutoStay !== false); },
+                set(v) { if (typeof this.setPoleScheduleConcretingField === 'function') this.setPoleScheduleConcretingField(this.selectedPoleScheduleKey, 'autoStay', !!v); }
+            },
+            activePsAutoMuffing: {
+                get() { return (typeof this.getPoleScheduleConcretingConfig === 'function') ? this.getPoleScheduleConcretingConfig(this.selectedPoleScheduleKey).autoMuffing : (this.psAutoMuffing !== false); },
+                set(v) { if (typeof this.setPoleScheduleConcretingField === 'function') this.setPoleScheduleConcretingField(this.selectedPoleScheduleKey, 'autoMuffing', !!v); }
+            },
+            activePsMuffingSize: {
+                get() { return (typeof this.getPoleScheduleConcretingConfig === 'function') ? this.getPoleScheduleConcretingConfig(this.selectedPoleScheduleKey).muffingSize : String(this.psMuffingSize || 'auto'); },
+                set(v) { if (typeof this.setPoleScheduleConcretingField === 'function') this.setPoleScheduleConcretingField(this.selectedPoleScheduleKey, 'muffingSize', String(v || 'auto')); }
             },
             extraItemSuggestions() {
                 const q = (this.newMaterial.codeSearch || '').toLowerCase().trim();

@@ -1042,25 +1042,25 @@
                                 </span>
                                 <div style="display: inline-flex; align-items: center; gap: 5px;">
                                     <label style="font-size: 0.74rem; font-weight: 800; color: #a5b4fc;">Auger Size:</label>
-                                    <select v-model.number="selectedAugerSize" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)" class="ps-cs-select" title="Auger diameter in inches (automatically determines foundation diameter & depth for RSJ/PSC poles)">
+                                    <select v-model.number="activePsAugerSize" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)" class="ps-cs-select" title="Auger diameter in inches (har Pole Schedule ke liye alag-alag save hota hai)">
                                         <option :value="18">18 inch (r = 0.229 m)</option>
                                         <option :value="20">20 inch (r = 0.254 m)</option>
                                         <option :value="22">22 inch (r = 0.279 m)</option>
                                     </select>
                                 </div>
                                 <label class="ps-cs-switch" title="Pole pad foundation concreting auto-fill (Auger size ke hisab se). PSC pole ki foundation concreting exclude hai.">
-                                    <input type="checkbox" v-model="psAutoPole" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)">
+                                    <input type="checkbox" v-model="activePsAutoPole" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)">
                                     <span>🪵 Pole</span>
                                 </label>
                                 <label class="ps-cs-switch" title="Sirf HT Stay Set se concreting (0.125 m³ per set). Stay CL/clamps, LT Stay, wire aur insulators include nahi hote.">
-                                    <input type="checkbox" v-model="psAutoStay" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)">
+                                    <input type="checkbox" v-model="activePsAutoStay" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)">
                                     <span>🔗 HT Stay Set</span>
                                 </label>
                                 <label class="ps-cs-switch" title="Muffing auto-fill (har pole pe 1 muffing, concrete m³)">
-                                    <input type="checkbox" v-model="psAutoMuffing" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)">
+                                    <input type="checkbox" v-model="activePsAutoMuffing" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)">
                                     <span>🧱 Muffing</span>
                                 </label>
-                                <select v-if="psAutoMuffing" v-model="psMuffingSize" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)" class="ps-cs-select" title="Muffing size — pole ke hisab se concrete volume (Auto = schedule type/pole height se decide hota hai)">
+                                <select v-if="activePsAutoMuffing" v-model="activePsMuffingSize" @change="recalculatePoleScheduleConcreting(selectedPoleScheduleKey, true)" class="ps-cs-select" title="Muffing size — har Pole Schedule ke liye alag-alag save hota hai (Auto = schedule type/pole height se decide hota hai)">
                                     <option value="auto">Muff size: Auto</option>
                                     <option value="450">450×450 — 0.091 m³ (DP/DTC)</option>
                                     <option value="400">400×400 — 0.048 m³ (9m+)</option>
@@ -5158,7 +5158,7 @@
 
     <!-- Feature Modules -->
     <script>window.BillingSharedMappingDefaults = true;</script>
-    <script defer src="js/sync-new-bill-20261203.js?v=20261211_inv_div"></script>
+    <script defer src="js/sync-new-bill-20261203.js?v=20261214_ps_concrete"></script>
     <script defer src="js/data/reconciliation-stock-aliases.js?v=20261206_audit_fix"></script>
     <script defer src="js/stock-identity.js?v=20261206_audit_fix"></script>
     <script defer src="js/billing.js?v=20261211_inv_div"></script>
@@ -5169,7 +5169,7 @@
     <script defer src="js/reco-units.js?v=20261210_reco_3dec"></script>
     <script defer src="js/views.js?v=20261210_reco_3dec"></script>
     <script defer src="js/export.js?v=20261211_neg_qty"></script>
-    <script defer src="js/pole-schedule.js?v=20261211_inv_div"></script>
+    <script defer src="js/pole-schedule.js?v=20261214_ps_concrete"></script>
     <script defer src="js/stock-importer.js?v=20261206_audit_fix"></script>
     <script defer src="js/old-reco-importer.js?v=20261206_audit_fix"></script>
 
@@ -5179,7 +5179,7 @@
     <script defer src="js/daily-progress-edit-20261203.js?v=20261206_audit_fix"></script>
     <script defer src="js/daily-progress-access-edit-20261203.js?v=20261206_audit_fix"></script>
     <!-- Core Application (creates and mounts Vue app) -->
-    <script defer src="js/core/app-edit-20261203.js?v=20261211_neg_qty"></script>
+    <script defer src="js/core/app-edit-20261203.js?v=20261214_ps_concrete"></script>
 </body>
 
 </html>

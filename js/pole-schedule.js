@@ -548,7 +548,8 @@ window.PoleScheduleModule = {
         this.poleScheduleQuantities[k][lIdx][mIdx] = val;
 
         // Auto-recalculate concreting if pole or stay item was changed
-        if (!skipAutoConcrete && (this.psAutoPole !== false || this.psAutoStay !== false || this.psAutoMuffing !== false)) {
+        const concreteCfg = (typeof this.getPoleScheduleConcretingConfig === 'function') ? this.getPoleScheduleConcretingConfig(k) : { autoPole: this.psAutoPole !== false, autoStay: this.psAutoStay !== false, autoMuffing: this.psAutoMuffing !== false };
+        if (!skipAutoConcrete && (concreteCfg.autoPole || concreteCfg.autoStay || concreteCfg.autoMuffing)) {
             const sched = (this.poleSchedules && this.poleSchedules[k]) || (typeof defaultPoleSchedules !== 'undefined' && defaultPoleSchedules[k]);
             if (sched && sched.materials && sched.materials[mIdx]) {
                 const item = sched.materials[mIdx];
@@ -854,7 +855,8 @@ window.PoleScheduleModule = {
         this.activityQuantities = { ...this.activityQuantities };
 
         // Recalculate concreting if active
-        if ((this.psAutoPole !== false || this.psAutoStay !== false || this.psAutoMuffing !== false) && typeof this.recalculatePoleScheduleLocationConcreting === 'function') {
+        const concreteCfg = (typeof this.getPoleScheduleConcretingConfig === 'function') ? this.getPoleScheduleConcretingConfig(k) : { autoPole: this.psAutoPole !== false, autoStay: this.psAutoStay !== false, autoMuffing: this.psAutoMuffing !== false };
+        if ((concreteCfg.autoPole || concreteCfg.autoStay || concreteCfg.autoMuffing) && typeof this.recalculatePoleScheduleLocationConcreting === 'function') {
             this.recalculatePoleScheduleLocationConcreting(k, newLIdx);
         }
 
@@ -1678,9 +1680,35 @@ window.PoleScheduleModule = {
         };
     },
 
-    poleScheduleMuffUnitVol(sched) {
-        // User ne muffing size khud select kiya hai to wahi use hota hai
-        const manual = String(this.psMuffingSize || 'auto');
+    getPoleScheduleConcretingConfig(key) {
+        const k = String(key || this.selectedPoleScheduleKey || '907');
+        const map = this.poleScheduleConcretingSettings;
+        const entry = (map && typeof map === 'object' && map[k]) ? map[k] : null;
+        return {
+            augerSize: Number(entry && entry.augerSize) || Number(this.selectedAugerSize) || 22,
+            autoPole: (entry && entry.autoPole !== undefined) ? entry.autoPole !== false : (this.psAutoPole !== false),
+            autoStay: (entry && entry.autoStay !== undefined) ? entry.autoStay !== false : (this.psAutoStay !== false),
+            autoMuffing: (entry && entry.autoMuffing !== undefined) ? entry.autoMuffing !== false : (this.psAutoMuffing !== false),
+            muffingSize: (entry && entry.muffingSize !== undefined && entry.muffingSize !== '') ? String(entry.muffingSize) : String(this.psMuffingSize || 'auto')
+        };
+    },
+
+    setPoleScheduleConcretingField(key, field, value) {
+        const k = String(key || this.selectedPoleScheduleKey || '907');
+        if (!this.poleScheduleConcretingSettings || typeof this.poleScheduleConcretingSettings !== 'object') {
+            this.poleScheduleConcretingSettings = {};
+        }
+        if (!this.poleScheduleConcretingSettings[k]) {
+            this.poleScheduleConcretingSettings[k] = { ...this.getPoleScheduleConcretingConfig(k) };
+        }
+        this.poleScheduleConcretingSettings[k][field] = value;
+        this.poleScheduleConcretingSettings = { ...this.poleScheduleConcretingSettings };
+    },
+
+    poleScheduleMuffUnitVol(sched, key) {
+        // User ne is schedule ke liye muffing size khud select kiya hai to wahi use hota hai
+        const cfg = this.getPoleScheduleConcretingConfig(key);
+        const manual = String(cfg.muffingSize || 'auto');
         if (manual === '300') return 0.027; // 300x300
         if (manual === '400') return 0.048; // 400x400
         if (manual === '450') return 0.091; // 450x450 DP/DTC
@@ -1729,13 +1757,14 @@ window.PoleScheduleModule = {
         const qMatrix = (this.poleScheduleQuantities && this.poleScheduleQuantities[k]) || {};
         const locRow = qMatrix[lIdx] || {};
 
-        const augerSize = Number(this.selectedAugerSize) || 22;
+        const cfg = this.getPoleScheduleConcretingConfig(k);
+        const augerSize = Number(cfg.augerSize) || 22;
         const r = parseFloat((augerSize * 0.0254 / 2).toFixed(4));
         const stayUnitVol = Number(this.stayConcretingUnitVol) || 0.125;
-        const wantPole = this.psAutoPole !== false;
-        const wantStay = this.psAutoStay !== false;
-        const wantMuff = this.psAutoMuffing !== false;
-        const muffUnitVol = wantMuff ? this.poleScheduleMuffUnitVol(sched) : 0;
+        const wantPole = cfg.autoPole !== false;
+        const wantStay = cfg.autoStay !== false;
+        const wantMuff = cfg.autoMuffing !== false;
+        const muffUnitVol = wantMuff ? this.poleScheduleMuffUnitVol(sched, k) : 0;
 
         let totalPoles = 0;
         let poleVol = 0;
@@ -1798,12 +1827,13 @@ window.PoleScheduleModule = {
     },
 
     recalculatePoleScheduleLocationConcreting(key, lIdx) {
-        const wantPole = this.psAutoPole !== false;
-        const wantStay = this.psAutoStay !== false;
-        const wantMuff = this.psAutoMuffing !== false;
+        const k = key || this.selectedPoleScheduleKey || '907';
+        const cfg = this.getPoleScheduleConcretingConfig(k);
+        const wantPole = cfg.autoPole !== false;
+        const wantStay = cfg.autoStay !== false;
+        const wantMuff = cfg.autoMuffing !== false;
         if (!wantPole && !wantStay && !wantMuff) return;
 
-        const k = key || this.selectedPoleScheduleKey || '907';
         const sched = (this.poleSchedules && this.poleSchedules[k]) || (typeof defaultPoleSchedules !== 'undefined' && defaultPoleSchedules[k]);
         if (!sched || !Array.isArray(sched.materials)) return;
 
@@ -1838,9 +1868,10 @@ window.PoleScheduleModule = {
         const concreteIdx = sched.materials.findIndex(m => this.isPoleScheduleConcreteItem(m));
         const muffIdx = sched.materials.findIndex(m => this.isPoleScheduleMuffingItem(m));
 
-        const wantPole = this.psAutoPole !== false;
-        const wantStay = this.psAutoStay !== false;
-        const wantMuff = this.psAutoMuffing !== false;
+        const cfg = this.getPoleScheduleConcretingConfig(k);
+        const wantPole = cfg.autoPole !== false;
+        const wantStay = cfg.autoStay !== false;
+        const wantMuff = cfg.autoMuffing !== false;
 
         if (concreteIdx === -1 && muffIdx === -1) {
             if (force) this.showToast('Schedule ' + k + ' has no concreting or muffing line item.', 'ℹ️');
@@ -1887,7 +1918,7 @@ window.PoleScheduleModule = {
             const parts = [];
             if (wantPole || wantStay) parts.push(`Concreting: ${Math.round(grandVol * 1000) / 1000} m³`);
             if (wantMuff) parts.push(`Muffing: ${Math.round(grandMuffVol * 1000) / 1000} m³`);
-            this.showToast(`🧱 Auger ${this.selectedAugerSize}" ${parts.join(' + ')} auto-calculated across ${locs.length} locations`, '✅');
+            this.showToast(`🧱 [${k}] Auger ${cfg.augerSize}" ${parts.join(' + ')} auto-calculated across ${locs.length} locations`, '✅');
         }
     },
 
@@ -1920,7 +1951,7 @@ window.PoleScheduleModule = {
             nbNos: nb.totalNos,
             nbKg: nb.totalKg,
             nbHasWeight: nb.hasWeight,
-            augerSize: Number(this.selectedAugerSize) || 22,
+            augerSize: Number(this.getPoleScheduleConcretingConfig(k).augerSize) || 22,
             locCount: locs.length
         };
     },
@@ -2944,7 +2975,8 @@ window.PoleScheduleModule = {
             return `⚠️ No stock issued to contractor '${cName}' for item ${item.itemCode || ''} (Reconciliation Net Issue: 0).`;
         }
         if (this.isPoleScheduleConcreteItem(item)) {
-            return '🧱 Auto-calculated Concreting from poles + HT Stay Sets (clamps excluded), Auger ' + this.selectedAugerSize + ' inch: ' + (qty || '0') + ' ' + (item.unit || '');
+            const auger = (typeof this.getPoleScheduleConcretingConfig === 'function') ? this.getPoleScheduleConcretingConfig(this.selectedPoleScheduleKey).augerSize : this.selectedAugerSize;
+            return '🧱 Auto-calculated Concreting from poles + HT Stay Sets (clamps excluded), Auger ' + auger + ' inch: ' + (qty || '0') + ' ' + (item.unit || '');
         }
         if (this.isPoleScheduleNutBoltItem(item)) {
             const w = this.poleScheduleNutBoltUnitWeight(item);

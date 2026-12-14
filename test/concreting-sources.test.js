@@ -75,3 +75,27 @@ assert.equal(mixed.calculateLocationConcreting('mixed', 0).totalVol, 0, 'PSC alo
 assert.equal(mixed.isPoleSchedulePoleConcretingItem(item('PSC Pole 8 Mtr (140 KG)')), false);
 assert.equal(mixed.isPoleSchedulePoleConcretingItem(item('RSJ 116x100, 9 m long')), true);
 console.log('PSC poles: foundation concreting excluded, quantities and separate muffing preserved.');
+
+// Per-Pole-Schedule Auger Size & Muffing Size isolation
+const perSched = Object.assign({}, methods, {
+    selectedAugerSize: 22, stayConcretingUnitVol: 0.125, psMuffingSize: 'auto',
+    psAutoPole: true, psAutoStay: true, psAutoMuffing: true,
+    poleScheduleConcretingSettings: {},
+    poleSchedules: {
+        '907': { title: '907 9m', materials: [item('RSJ 116x100, 9 m long'), item('Concreting'), item('Muffing')] },
+        '1220': { title: '1220 11m', materials: [item('RSJ 116x100, 11 m long'), item('Concreting'), item('Muffing')] }
+    },
+    poleScheduleQuantities: { '907': { 0: { 0: 1 } }, '1220': { 0: { 0: 1 } } }
+});
+perSched.setPoleScheduleConcretingField('907', 'augerSize', 18);
+perSched.setPoleScheduleConcretingField('907', 'muffingSize', '300');
+perSched.setPoleScheduleConcretingField('1220', 'augerSize', 22);
+perSched.setPoleScheduleConcretingField('1220', 'muffingSize', '450');
+const res907 = perSched.calculateLocationConcreting('907', 0);
+const res1220 = perSched.calculateLocationConcreting('1220', 0);
+assert.equal(perSched.getPoleScheduleConcretingConfig('907').augerSize, 18, '907 keeps 18 inch auger');
+assert.equal(perSched.getPoleScheduleConcretingConfig('1220').augerSize, 22, '1220 keeps 22 inch auger');
+assert.equal(res907.totalMuff, 0.027, '907 uses 300x300 muffing (0.027 m3)');
+assert.equal(res1220.totalMuff, 0.091, '1220 uses 450x450 muffing (0.091 m3)');
+assert.ok(res1220.poleVol > res907.poleVol, '1220 (22in, 11m) concrete differs from 907 (18in, 9m)');
+console.log('Per-Pole-Schedule concreting & muffing isolation passed.');
