@@ -39,13 +39,10 @@ window.PoleScheduleModule = {
         // an explicit choice instead of being copied to several assemblies.
         if (activityKey !== '907') return '';
         const links = {
-            'Side Clamp for 11 KV V-Cross Arm (Extension)': '5',
-            'Side Clamp for Guarding Channel': '3',
-            'Side Clamp for Top Clit (Extension)': '6',
             'Sleve Joints': '12'
         };
         const target = links[item.desc];
-        const expected = { '3': /guarding/i, '5': /cross\s*arm/i, '6': /top\s*(fitting|cleat)/i, '12': /sleeve\s*joints/i };
+        const expected = { '12': /sleeve\s*joints/i };
         const row = window.PoleScheduleModule.getPoleScheduleActivityMaterials.call(this, key).find(m => String(m.no) === target);
         return row && expected[target].test(row.desc || '') ? target : '';
     },

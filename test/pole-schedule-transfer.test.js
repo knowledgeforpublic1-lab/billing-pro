@@ -101,12 +101,22 @@ test('ambiguous clamp can be linked, moved and cleared without duplicating activ
     assert.equal(a.poleScheduleQuantities['907'][0][index], 10);
 });
 
-test('known sleeve and extension components have unambiguous destinations', () => {
-    for (const [desc, no] of [['Sleve Joints', '12'], ['Side Clamp for 11 KV V-Cross Arm (Extension)', '5'], ['Side Clamp for Guarding Channel', '3'], ['Side Clamp for Top Clit (Extension)', '6']]) {
-        const a = app();
-        enter(a, '907', desc, 10);
-        assert.equal(qty(a, '907', no), 10, desc);
-    }
+test('known sleeve component has unambiguous destination and side clamps do not double-count assemblies', () => {
+    const a = app();
+    enter(a, '907', 'Sleve Joints', 10);
+    assert.equal(qty(a, '907', '12'), 10, 'Sleve Joints');
+    const b = app();
+    const idx = d => b.poleSchedules['907'].materials.findIndex(m => m.desc === d);
+    b.poleScheduleLocations['907'] = [{ name: 'Site 1' }];
+    b.poleScheduleQuantities['907'] = { 0: {
+        [idx('11 kv Guarding channel MS 75x40 with clamp')]: 166,
+        [idx('Side Clamp for Guarding Channel')]: 166,
+        [idx('11 KV Top fitting with clamp')]: 510,
+        [idx('Side Clamp for Top Clit (Extension)')]: 6
+    } };
+    b.syncPoleScheduleToBillingAndReconciliation('907');
+    assert.equal(qty(b, '907', '3'), 166, 'Side Clamp for Guarding Channel must not double Guarding channel');
+    assert.equal(qty(b, '907', '6'), 510, 'Side Clamp for Top Clit must not inflate Top fitting');
 });
 
 test('case aliases feed the canonical activity and reconcile once, including both saved aliases', () => {
