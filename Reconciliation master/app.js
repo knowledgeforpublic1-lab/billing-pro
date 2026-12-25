@@ -123,16 +123,17 @@ async function refreshMasterStock(render = true) {
     } finally { masterStockRefreshing = false; }
 }
 window.addEventListener('focus', () => refreshMasterStock());
-async function saveReconCloud(jsonPayload) {
+async function saveReconCloud(payloadOrJson) {
     if (reconRevision === null) throw new Error('Cloud revision unavailable. Refresh online before uploading.');
+    const dataObj = typeof payloadOrJson === 'string' ? JSON.parse(payloadOrJson) : payloadOrJson;
     const res = await fetch('/api/reconciliation', {
         method: 'POST', headers: reconApiHeaders(true),
-        body: JSON.stringify({ data: JSON.parse(jsonPayload), expectedRev: reconRevision })
+        body: JSON.stringify({ data: dataObj, expectedRev: reconRevision })
     });
     const result = await res.json();
     if (!res.ok || !result.success) throw new Error(result.error || ('Cloud save failed: HTTP ' + res.status));
     reconRevision = result.rev;
-    try { await persistReconLocal(JSON.parse(jsonPayload), false); }
+    try { await persistReconLocal(dataObj, false); }
     catch (error) { console.warn('Cloud saved, but local acknowledgement failed:', error); }
     updateDataQuality();
     return result;
@@ -1885,6 +1886,31 @@ function updatePaginationUI(tabKey, currentPage, totalPages) {
 }
 
 // --- EXCEL UPLOAD HANDLING ---
+function showReconUploadBanner(title, detail, pct, state) {
+    let box = document.getElementById('reconUploadStatusBanner');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'reconUploadStatusBanner';
+        box.style.cssText = 'position:fixed;top:14px;right:16px;z-index:99999;width:min(380px,92vw);padding:12px 14px;border-radius:10px;background:#0f172a;color:#f8fafc;border:1px solid #334155;box-shadow:0 12px 28px rgba(0,0,0,0.35);font-family:inherit;';
+        document.body.appendChild(box);
+    }
+    const barColor = state === 'error' ? '#ef4444' : (state === 'success' ? '#10b981' : '#3b82f6');
+    const borderColor = state === 'error' ? '#ef4444' : (state === 'success' ? '#10b981' : '#3b82f6');
+    box.style.borderColor = borderColor;
+    box.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">' +
+            '<strong style="font-size:0.86rem;">' + title + '</strong>' +
+            '<div style="display:flex;align-items:center;gap:8px;">' +
+                '<span style="font-size:0.78rem;font-weight:700;color:' + barColor + ';">' + Math.round(pct) + '%</span>' +
+                (state === 'success' || state === 'error' ? '<button type="button" onclick="this.closest(\'#reconUploadStatusBanner\').remove()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:0.9rem;padding:0 2px;">✕</button>' : '') +
+            '</div>' +
+        '</div>' +
+        '<div style="font-size:0.75rem;color:#cbd5e1;margin-bottom:7px;">' + detail + '</div>' +
+        '<div style="height:5px;background:#1e293b;border-radius:999px;overflow:hidden;">' +
+            '<div style="height:100%;width:' + Math.max(0, Math.min(100, pct)) + '%;background:' + barColor + ';transition:width 0.2s ease;"></div>' +
+        '</div>';
+}
+
 function handleExcelUpload(event) {
     const file = event.target.files[0];
     if (!file) return;
@@ -1894,12 +1920,14 @@ function handleExcelUpload(event) {
     
     // Show processing UI
     const btn = document.getElementById('uploadExcelBtn');
+    const origBtnHtml = btn ? btn.innerHTML : '';
     if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<span>⏳ Processing...</span>';
+        btn.title = 'Processing Excel...';
         btn.style.background = '#f59e0b';
         btn.style.borderColor = '#f59e0b';
     }
+    showReconUploadBanner('⏳ Reading Excel File...', file.name, 10, 'working');
 
     const reader = new FileReader();
     reader.onload = function(e) {
@@ -1907,7 +1935,8 @@ function handleExcelUpload(event) {
         setTimeout(async () => {
             try {
                 const data = new Uint8Array(e.target.result);
-                const wb = XLSX.read(data, {type: 'array'});
+                const wb = XLSX.read(data, { type: 'array', cellFormula: false, cellHTML: false, cellStyles: false, cellNF: false });
+                showReconUploadBanner('📊 Parsing Sheets...', `${wb.SheetNames.length} sheets found`, 20, 'working');
                 
                 const parsedData = {
                     ExtractedAt: new Date().toISOString(),
@@ -2119,7 +2148,14 @@ function handleExcelUpload(event) {
                         .toLowerCase();
                 };
 
+                let parsedSheetIdx = 0;
                 for (const cNameRaw of contractorSheets) {
+                    parsedSheetIdx++;
+                    if (parsedSheetIdx % 5 === 1 || parsedSheetIdx === contractorSheets.length) {
+                        const pct = 20 + Math.round((parsedSheetIdx / Math.max(1, contractorSheets.length)) * 55);
+                        showReconUploadBanner('📊 Parsing Contractors...', `${parsedSheetIdx} / ${contractorSheets.length}: ${cNameRaw}`, pct, 'working');
+                        await new Promise(r => setTimeout(r, 0));
+                    }
                     const officialName = getOfficialName(cNameRaw);
                     const cSheet = XLSX.utils.sheet_to_json(wb.Sheets[cNameRaw], {header: 1, defval: ""});
                     
@@ -2430,23 +2466,17 @@ function handleExcelUpload(event) {
                     throw new Error('Import rejected: missing required material/issue/consumption columns in ' + (missingColumnsContractors.join(', ') || 'all sheets'));
                 }
                 // Persist the new upload before replacing the displayed dataset or sending it online.
+                showReconUploadBanner('💾 Saving Local Backup...', `${parsedData.ContractorCount} contractors parsed`, 80, 'working');
                 try {
                     await persistReconLocal(parsedData, true);
                 } catch (storageErr) {
                     throw new Error('Local backup failed. Import was not sent to cloud: ' + storageErr.message);
                 }
-                if (window.BillingStorageTransport) {
-                    const sourceAsset = await window.BillingStorageTransport.archiveFile(file, 'reconciliation', 'main-reconciliation-state');
-                    if (sourceAsset) {
-                        parsedData.SourceAsset = sourceAsset;
-                        await persistReconLocal(parsedData, true);
-                    }
-                }
                 rawData = parsedData;
                 contractorProfileVisibility.clear();
                 updateDataQuality();
 
-                // Re-render UI
+                // Re-render UI immediately so user sees new data right away
                 populateDropdowns();
                 if (currentTab === 'overview') renderOverview();
                 else if (currentTab === 'contractor') renderContractorView();
@@ -2454,29 +2484,48 @@ function handleExcelUpload(event) {
                 else if (currentTab === 'debit') renderDebitView();
                 else if (currentTab === 'alerts') renderAlertsView();
                 else if (currentTab === 'reports') renderReportsView();
-                
-                // POST to cloud API (MongoDB) — upload.php sirf fallback hai (PHP servers ke liye)
-                const jsonPayload = JSON.stringify(rawData);
-                const finalizeBtn = (text, color) => {
-                    if (btn) {
-                        btn.disabled = false;
-                        btn.innerHTML = text;
-                        btn.style.background = color;
-                        btn.style.borderColor = color;
-                    }
-                    setTimeout(() => {
-                        // Force hard reload with cache busting
-                        window.location.href = window.location.pathname + '?t=' + new Date().getTime();
-                    }, 1500);
-                };
-                saveReconCloud(jsonPayload)
+
+                if (window.BillingStorageTransport) {
+                    window.BillingStorageTransport.archiveFile(file, 'reconciliation', 'main-reconciliation-state')
+                        .then(sourceAsset => {
+                            if (sourceAsset) {
+                                parsedData.SourceAsset = sourceAsset;
+                                persistReconLocal(parsedData, false).catch(() => {});
+                            }
+                        })
+                        .catch(() => {});
+                }
+
+                // POST to cloud API (MongoDB)
+                showReconUploadBanner('☁️ Syncing to Cloud (MongoDB)...', `Uploading ${parsedData.ContractorCount} contractors...`, 90, 'working');
+                saveReconCloud(rawData)
                 .then(result => {
                     console.log('Server save response:', result);
-                    finalizeBtn('<span>✅ Saved to Cloud!</span>', '#10b981');
+                    const totalItems = (parsedData.Contractors || []).reduce((s, c) => s + ((c.Items && c.Items.length) || 0), 0);
+                    const nowStr = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = origBtnHtml;
+                        btn.title = 'Upload reconciliation Excel (Last updated: ' + nowStr + ')';
+                        btn.style.background = '#10b981';
+                        btn.style.borderColor = '#10b981';
+                        setTimeout(() => { btn.style.background = ''; btn.style.borderColor = ''; }, 3000);
+                    }
+                    showReconUploadBanner(
+                        '✅ Master Reconciliation Updated!',
+                        `${parsedData.ContractorCount} Contractors, ${totalItems.toLocaleString('en-IN')} items saved to Cloud (Rev ${result.rev} · ${nowStr})`,
+                        100,
+                        'success'
+                    );
+                    setTimeout(() => {
+                        const b = document.getElementById('reconUploadStatusBanner');
+                        if (b && b.style.borderColor === 'rgb(16, 185, 129)') b.remove();
+                    }, 7000);
                 })
                 .catch(err => {
                     console.warn('Server save failed (offline):', err);
-                    if (btn) { btn.disabled = false; btn.textContent = 'Cloud save failed — upload again to retry'; }
+                    if (btn) { btn.disabled = false; btn.innerHTML = origBtnHtml; btn.style.background = '#ef4444'; btn.style.borderColor = '#ef4444'; }
+                    showReconUploadBanner('❌ Cloud Save Failed', err.message || 'Upload again to retry', 100, 'error');
                     alert('Cloud save failed: ' + err.message + '\nImported data remains in this browser. No automatic retry or reload was performed.');
                 });
                 
@@ -2488,10 +2537,11 @@ function handleExcelUpload(event) {
                 console.error(err);
                 if (btn) {
                     btn.disabled = false;
-                    btn.innerHTML = '<span>❌ Error</span>';
-                    btn.style.background = '#ef4444'; // Red
+                    btn.innerHTML = origBtnHtml;
+                    btn.style.background = '#ef4444';
                     btn.style.borderColor = '#ef4444';
                 }
+                showReconUploadBanner('❌ Excel Import Failed', err.message || 'Invalid Excel format', 100, 'error');
                 alert('Excel import failed: ' + err.message);
             }
             
