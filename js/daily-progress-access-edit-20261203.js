@@ -646,12 +646,13 @@
                 this.syncDailyProgressContractorsList();
             }
         },
-        async initDailyProgress() {
+        async initDailyProgress(opts = {}) {
+            const silent = !!(opts && opts.silent);
             this.dailyProgressLoading = true;
             this.dailyProgressLoadError = '';
             this.dailyProgressStockReady = false;
-            if (typeof this.startTaskProgress === 'function') {
-                this.startTaskProgress('Loading Daily Progress', 'Loading local and master data...', 15);
+            if (!silent && typeof this.startTaskProgress === 'function') {
+                this.startTaskProgress('Loading Data', 'Loading local and master data...', 15);
             }
             try {
                 const serverData = this.dailyProgressRequest('data');
@@ -661,7 +662,7 @@
                 try { await originalInit.call(this, { cloudDataPromise: initialCloudData }); }
                 catch (e) { this.showToast(e.message, 'Alert'); }
                 try {
-                    if (typeof this.updateTaskProgress === 'function') {
+                    if (!silent && typeof this.updateTaskProgress === 'function') {
                         this.updateTaskProgress(35, 'Loading contractor stock and server data...');
                     }
                     const [response] = await Promise.all([
@@ -680,15 +681,14 @@
                         this._dpStockMemo = null;
                         this.syncDailyProgressContractorsList();
                     }
-                    if (typeof this.updateTaskProgress === 'function') {
+                    if (!silent && typeof this.updateTaskProgress === 'function') {
                         this.updateTaskProgress(70, 'Access links & locations load ho rahi hain...');
                     }
                     await Promise.all([
                         this.refreshDailyProgressAccess(),
-                        this.loadDailyProgressLocations(),
-                        this.ensureDailyProgressStockReady()
+                        this.loadDailyProgressLocations()
                     ]);
-                    if (typeof this.updateTaskProgress === 'function') {
+                    if (!silent && typeof this.updateTaskProgress === 'function') {
                         this.updateTaskProgress(90, 'Preparing the selected entry...');
                     }
                     if (!this.dailyProgressDirty) {
@@ -697,7 +697,7 @@
                     this.dailyProgressStockReady = true;
                     this._dpStockMemo = null;
                     this._dpMemo = null;
-                    if (typeof this.updateTaskProgress === 'function') {
+                    if (!silent && typeof this.updateTaskProgress === 'function') {
                         this.updateTaskProgress(95, 'Preparing the sheet...');
                     }
                     if (typeof this.$nextTick === 'function') await this.$nextTick();
@@ -707,7 +707,7 @@
                 }
             } finally {
                 this.dailyProgressLoading = false;
-                if (typeof this.finishTaskProgress === 'function') this.finishTaskProgress();
+                if (!silent && typeof this.finishTaskProgress === 'function') this.finishTaskProgress();
             }
             if (!this._dpStatusTimer) this._dpStatusTimer = setInterval(() => {
                 if (typeof document !== 'undefined' && document.hidden) return;

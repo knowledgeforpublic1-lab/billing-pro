@@ -2705,7 +2705,7 @@
 
             try { if (typeof this.loadSavedBillsList === 'function') this.loadSavedBillsList(); } catch(e) {}
             try { if (typeof this.loadCustomSapWorkOrders === 'function') this.loadCustomSapWorkOrders(); } catch(e) {}
-            try { if (typeof this.initDailyProgress === 'function') this.initDailyProgress(); } catch(e) {}
+            try { if (typeof this.initDailyProgress === 'function') this.initDailyProgress({ silent: this.currentView !== 'dailyProgress' }); } catch(e) {}
             
             // Backup default stock & check for custom uploaded stock in IndexedDB
             if (!window.DefaultContractorSapStock && window.ContractorSapStock) {
