@@ -76,18 +76,31 @@ app.get(['/daily-entry', '/daily-entry.html'], (req, res) => res.sendFile(path.j
 // Static frontend — poora folder serve MAT karo (xlsx/json/pdf/env leak hote hain).
 // Sirf index.html serve karo; sensitive extensions/data files hard-block.
 app.get(/^\/(?!api\/).*\.(xlsx|xls|json|pdf|txt|bat|env)$/i, (req, res) => res.status(403).send('Forbidden'));
-app.get(['/', '/index.html'], (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+const sendNoCacheHtml = (file) => (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  res.sendFile(path.join(__dirname, file));
+};
+const setVersionedCache = (req, res) => {
+  if (req.query && req.query.v) {
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+  } else {
+    res.setHeader('Cache-Control', 'public, max-age=0');
+  }
+};
+app.get(['/', '/index.html'], sendNoCacheHtml('index.html'));
 // Alag mobile page — desktop index.html ko haath lagaye bina
-app.get(['/mobile', '/mobile.html'], (req, res) => res.sendFile(path.join(__dirname, 'mobile.html')));
+app.get(['/mobile', '/mobile.html'], sendNoCacheHtml('mobile.html'));
 app.use('/js', (req, res, next) => {
-  if (req.url.includes('/data/')) {
+  if (req.url.includes('/data/') && !(req.query && req.query.v)) {
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
+  } else {
+    setVersionedCache(req, res);
   }
   next();
-}, express.static(path.join(__dirname, 'js')));
-app.use('/css', express.static(path.join(__dirname, 'css')));
+}, express.static(path.join(__dirname, 'js'), { cacheControl: false }));
+app.use('/css', (req, res, next) => { setVersionedCache(req, res); next(); }, express.static(path.join(__dirname, 'css'), { cacheControl: false }));
 app.use((req, res, next) => {
   let p = '';
   try { p = decodeURI(req.url); } catch(e) { p = req.url; }
@@ -95,7 +108,8 @@ app.use((req, res, next) => {
     if (p.includes('upload.php') || /\/data\.(js|json)$/i.test(p)) {
       return res.status(403).send('Forbidden: data scripts are blocked.');
     }
-    return express.static(path.join(__dirname, 'Reconciliation master'))(
+    setVersionedCache(req, res);
+    return express.static(path.join(__dirname, 'Reconciliation master'), { cacheControl: false })(
       Object.assign(req, { url: p.replace('/Reconciliation master', '') || '/' }),
       res,
       next
