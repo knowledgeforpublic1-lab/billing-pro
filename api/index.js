@@ -1110,14 +1110,26 @@ app.post('/api/daily-progress/data', express.json({ limit: '15mb' }), async (req
                     if (!Number.isFinite(value) || value < 0 || value > 1e9 || (['leader', 'skilled', 'unskilled'].includes(key) && !Number.isInteger(value))) throw Object.assign(new Error('Invalid manpower'), { status: 400 });
                     manpower[key] = value;
                 }
-                return { contractorId: report.contractorId, date: report.date, locationId: normalizeLocation(report.locationId), quantities, manpower, remarks: String(report.remarks || '').slice(0, 5000), version: Number(report.version || 0), ...(report.state === 'final' || report.final === true ? { state: 'final', final: true } : {}) };
+                const workItems = {};
+                if (report.workItems && typeof report.workItems === 'object' && !Array.isArray(report.workItems)) {
+                    for (const [k, raw] of Object.entries(report.workItems).slice(0, 100)) {
+                        if (!raw || typeof raw !== 'object') continue;
+                        const qty = Math.round((Number(raw.qty) || 0) * 1000) / 1000;
+                        const name = String(raw.name || '').trim().slice(0, 120);
+                        const unit = (String(raw.unit || 'No').trim() || 'No').slice(0, 30);
+                        const key = String(k || '').trim().slice(0, 80);
+                        if (!key || !name || !Number.isFinite(qty) || qty < 0 || qty > 1e9) throw Object.assign(new Error('Invalid work item quantity'), { status: 400 });
+                        if (qty > 0) workItems[key] = { name, unit, qty };
+                    }
+                }
+                return { contractorId: report.contractorId, date: report.date, locationId: normalizeLocation(report.locationId), quantities, manpower, workItems, remarks: String(report.remarks || '').slice(0, 5000), version: Number(report.version || 0), ...(report.state === 'final' || report.final === true ? { state: 'final', final: true } : {}) };
             });
             const loaded = await dailyProgress.readData();
             const prior = new Map(loaded.reports.map(row => [reportKey(row), row]));
             const saved = [];
             for (const report of clean) {
                 const previous = prior.get(reportKey(report));
-                if (previous && Number(report.version) <= Number(previous.version) && JSON.stringify(report.quantities) === JSON.stringify(previous.quantities || {}) && report.remarks === (previous.remarks || '') && Object.keys(report.manpower).every(key => Number(report.manpower[key]) === Number(previous.manpower && previous.manpower[key] || 0))) continue;
+                if (previous && Number(report.version) <= Number(previous.version) && JSON.stringify(report.quantities) === JSON.stringify(previous.quantities || {}) && JSON.stringify(report.workItems || {}) === JSON.stringify(previous.workItems || {}) && report.remarks === (previous.remarks || '') && Object.keys(report.manpower).every(key => Number(report.manpower[key]) === Number(previous.manpower && previous.manpower[key] || 0))) continue;
                 saved.push(await workers.saveShared(actor, report, previous));
             }
             if (dailyProgress.invalidateDataCache) dailyProgress.invalidateDataCache();
