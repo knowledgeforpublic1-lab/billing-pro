@@ -624,6 +624,37 @@
                                     </details>
                                 </fieldset>
 
+                                <!-- Site Work Progress (Unit-wise) Section -->
+                                <details class="panel work-items-panel" open>
+                                    <summary style="display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer;">
+                                        <span>🛠️ Site Work Progress (Unit-wise)</span>
+                                        <button v-if="isAdmin" type="button" @click.stop.prevent="addCustomWorkItem()"
+                                            style="padding: 2px 8px; font-size: 11px; font-weight: 700; border-radius: 5px; border: 1px solid rgba(56,189,248,0.45); background: rgba(56,189,248,0.12); color: #38bdf8; cursor: pointer;">+ Add Work</button>
+                                    </summary>
+                                    <div style="margin-top: 8px; margin-bottom: 8px;">
+                                        <input type="search" v-model="workSearch"
+                                            placeholder="🔍 Search work (Pole pit, Tree, Line, DTC...)"
+                                            style="width: 100%; box-sizing: border-box; padding: 6px 9px; background: #0f172a; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: #f8fafc; font-size: 11px;">
+                                    </div>
+                                    <div style="max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;">
+                                        <div v-for="wi in getFilteredWorkCatalog()" :key="wi.key"
+                                            style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: rgba(15,23,42,0.55); border: 1px solid rgba(255,255,255,0.08);">
+                                            <div style="min-width: 0;">
+                                                <div style="font-size: 12px; font-weight: 700; color: #f8fafc; line-height: 1.25;">{{ wi.name }}</div>
+                                                <div style="font-size: 10px; color: #94a3b8;">Unit: <strong>{{ wi.unit }}</strong></div>
+                                            </div>
+                                            <input type="number" min="0" step="any"
+                                                :value="getWorkQty(wi.key)"
+                                                :disabled="!canEnterLocation || busy || !canEditCurrentDate"
+                                                @input="onWorkChange(wi, $event.target.value)"
+                                                style="width: 78px; padding: 5px 6px; background: #0f172a; border: 1px solid rgba(255,255,255,0.18); border-radius: 5px; text-align: right; color: #fff; font-size: 12px; font-weight: 700;">
+                                        </div>
+                                        <div v-if="!getFilteredWorkCatalog().length" style="font-size: 11px; color: #94a3b8; text-align: center; padding: 10px;">
+                                            No matching work items.
+                                        </div>
+                                    </div>
+                                </details>
+
                                 <!-- Notes Section -->
                                 <details class="panel notes-panel">
                                     <summary>Site notes &amp; remarks</summary>
@@ -1029,6 +1060,32 @@
                                         </td>
                                     </tr>
 
+                                    <template v-if="getExportWorkRows().length">
+                                        <tr style="background: rgba(14, 116, 144, 0.25); font-weight: 800;">
+                                            <td :colspan="5 + getExportDays().length + 2"
+                                                style="text-align: left; padding: 7px 10px; color: #38bdf8; letter-spacing: 0.3px;">
+                                                🛠️ SITE WORK PROGRESS (UNIT-WISE)
+                                            </td>
+                                        </tr>
+                                        <tr v-for="(wr, widx) in getExportWorkRows()" :key="'wi-' + wr.key">
+                                            <td class="dp-excel-sticky dp-excel-col-sr">{{ widx + 1 }}</td>
+                                            <td class="dp-excel-sticky dp-excel-col-code">WORK</td>
+                                            <td class="dp-excel-sticky dp-excel-col-name">{{ wr.name }}</td>
+                                            <td class="dp-excel-sticky dp-excel-col-unit">{{ wr.unit }}</td>
+                                            <td style="text-align: center; color: #94a3b8;">-</td>
+                                            <td v-for="day in getExportDays()" :key="'wi-' + wr.key + '-' + day" class="dp-excel-day-cell">
+                                                <span v-if="getExportWorkDayQty(day, wr.key) > 0" class="dp-excel-val">
+                                                    {{ getExportWorkDayQty(day, wr.key) }}
+                                                </span>
+                                                <span v-else class="dp-excel-val-zero">-</span>
+                                            </td>
+                                            <td class="dp-excel-tot-col" style="color: #fbbf24;">
+                                                {{ Math.round(getExportDays().reduce((acc, d) => acc + getExportWorkDayQty(d, wr.key), 0) * 1000) / 1000 }}
+                                            </td>
+                                            <td class="dp-excel-bal-col" style="color: #94a3b8;">-</td>
+                                        </tr>
+                                    </template>
+
                                     <tr v-if="!getExportPreviewItems().length">
                                         <td :colspan="5 + getExportDays().length + 2"
                                             style="text-align: center; padding: 30px; color: #94a3b8;">
@@ -1278,8 +1335,8 @@
     <script src="js/daily-worker-auth.js?v=20261207_share_fix2"></script>
     <script src="js/data/default-feeders.js?v=20261207_share_fix2"></script>
     <script src="js/share-link.js?v=20261207_share_fix2"></script>
-    <script src="js/daily-progress.js?v=20261207_share_fix2"></script>
-    <script src="js/daily-progress-standalone.js?v=20261207_share_fix2"></script>
+    <script src="js/daily-progress.js?v=20261228_work_items"></script>
+    <script src="js/daily-progress-standalone.js?v=20261228_work_items"></script>
     <script>
         window.addEventListener('error', function (e) {
             var el = document.getElementById('app');

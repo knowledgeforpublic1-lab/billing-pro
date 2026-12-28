@@ -143,6 +143,9 @@
                 // Current entry state
                 quantities: {},
                 manpower: { leader: 0, skilled: 0, unskilled: 0, tractor: 0, augur: 0, room: 0 },
+                workItems: {},
+                customWorkCatalog: [],
+                workSearch: '',
                 remarks: '',
                 version: 0,
                 dirty: false,
@@ -931,6 +934,7 @@
                             date: r.date,
                             quantities: { ...(r.quantities || {}) },
                             manpower: { ...(r.manpower || {}) },
+                            workItems: { ...(r.workItems || {}) },
                             remarks: r.remarks || '',
                             version: 1
                         }));
@@ -1129,12 +1133,14 @@
                         augur: Number(rep.manpower && rep.manpower.augur) || 0,
                         room: Number(rep.manpower && rep.manpower.room) || 0
                     };
+                    this.workItems = rep.workItems && typeof rep.workItems === 'object' ? JSON.parse(JSON.stringify(rep.workItems)) : {};
                     this.remarks = rep.remarks || '';
                     this.version = rep.pending ? Number(rep.version || 0) : Number(rep.version || 1);
                     this.dirty = !!rep.pending;
                 } else {
                     this.quantities = {};
                     this.manpower = { leader: 0, skilled: 0, unskilled: 0, tractor: 0, augur: 0, room: 0 };
+                    this.workItems = {};
                     this.remarks = '';
                     this.version = (this.reportStates.find(row => matchesContractor(row.contractorId, actC) && row.date === curDate && locationKey(row.locationId) === locationKey(this.selectedLocationId)) || {}).version || 0;
                     this.dirty = false;
@@ -1325,6 +1331,7 @@
                         locationName: this.activeLocationName,
                         quantities: cleanQuantities,
                         manpower: { ...this.manpower },
+                        workItems: this.cleanWorkItems(this.workItems),
                         remarks: this.remarks || '',
                         state: 'final',
                         version: (this.version || 0) + 1,
@@ -1455,11 +1462,13 @@
                     if (data.report && data.report.quantities && Object.keys(data.report.quantities).length) {
                         this.quantities = { ...(data.report.quantities || {}) };
                         if (data.report.manpower) this.manpower = { ...(data.report.manpower || {}) };
+                        if (data.report.workItems) this.workItems = JSON.parse(JSON.stringify(data.report.workItems));
                         if (data.report.remarks) this.remarks = data.report.remarks;
                         if (data.report.version) this.version = Number(data.report.version);
-                    } else if (rep && rep.quantities && Object.keys(rep.quantities).length) {
+                    } else if (rep && (rep.quantities && Object.keys(rep.quantities).length || rep.workItems && Object.keys(rep.workItems).length)) {
                         this.quantities = { ...(rep.quantities || {}) };
                         if (rep.manpower) this.manpower = { ...(rep.manpower || {}) };
+                        if (rep.workItems) this.workItems = JSON.parse(JSON.stringify(rep.workItems));
                         if (rep.remarks) this.remarks = rep.remarks;
                         if (rep.version) this.version = Number(rep.version);
                     }
@@ -1647,6 +1656,129 @@
 
             getExportItemTotal(itemId) {
                 return this.exportItemTotals.get(String(itemId)) ?? (this.exportItemTotals.has(String(itemId)) ? null : 0);
+            },
+
+            cleanWorkItems(raw) {
+                const out = {};
+                if (!raw || typeof raw !== 'object') return out;
+                for (const [k, v] of Object.entries(raw)) {
+                    if (!v || typeof v !== 'object') continue;
+                    const qty = Math.round((Number(v.qty) || 0) * 1000) / 1000;
+                    const name = String(v.name || '').trim();
+                    const unit = String(v.unit || 'No').trim() || 'No';
+                    if (qty > 0 && name) out[k] = { name, unit, qty };
+                }
+                return out;
+            },
+
+            getDefaultWorkCatalog() {
+                if (window.DailyProgressModule && typeof window.DailyProgressModule.getDailyProgressDefaultWorkCatalog === 'function') {
+                    return window.DailyProgressModule.getDailyProgressDefaultWorkCatalog();
+                }
+                return [
+                    { key: 'pole_pit_digging', name: 'Pole Pit Digging', unit: 'No' },
+                    { key: 'stay_pit_digging', name: 'Stay Pit Digging', unit: 'No' },
+                    { key: 'pole_shifting', name: 'Pole Shifting', unit: 'No' },
+                    { key: 'pole_loading', name: 'Pole Loading', unit: 'No' },
+                    { key: 'pole_unloading', name: 'Pole Unloading', unit: 'No' },
+                    { key: 'pole_erection', name: 'Pole Erection', unit: 'No' },
+                    { key: 'new_dtc_charged', name: 'New DTC Charged', unit: 'No' },
+                    { key: 'existing_dtc_charged', name: 'Existing DTC Charged', unit: 'No' },
+                    { key: 'spcp_jumper', name: 'SPCP / Jumper', unit: 'No' },
+                    { key: 'muffing', name: 'Muffing', unit: 'Pole' },
+                    { key: 'tree_trimming', name: 'Tree Trimming', unit: 'M' },
+                    { key: 'line_charge', name: 'Line Charge', unit: 'KM' },
+                    { key: 'lt_ht_wiring', name: 'LT / HT Wiring', unit: 'Span' },
+                    { key: 'ab_cable_shifting', name: 'AB Cable Shifting', unit: 'Span' },
+                    { key: 'line_dismantle', name: 'Line Dismantle', unit: 'Span' },
+                    { key: 'lt_dummy', name: 'LT Dummy', unit: 'Span' },
+                    { key: 'bifurcation_work', name: 'Bifurcation Work', unit: 'Location' }
+                ];
+            },
+
+            getWorkCatalog() {
+                const list = [...this.getDefaultWorkCatalog()];
+                const seen = new Set(list.map(i => i.key));
+                let stored = [];
+                try { stored = JSON.parse(localStorage.getItem('dp_custom_work_catalog') || '[]'); } catch { stored = []; }
+                for (const item of [...(Array.isArray(stored) ? stored : []), ...(Array.isArray(this.customWorkCatalog) ? this.customWorkCatalog : [])]) {
+                    if (item && item.key && !seen.has(item.key)) { seen.add(item.key); list.push(item); }
+                }
+                const wi = this.workItems || {};
+                for (const [key, entry] of Object.entries(wi)) {
+                    if (!seen.has(key) && entry && entry.name) {
+                        seen.add(key);
+                        list.push({ key, name: entry.name, unit: entry.unit || 'No' });
+                    }
+                }
+                return list;
+            },
+
+            getFilteredWorkCatalog() {
+                const q = String(this.workSearch || '').trim().toLowerCase();
+                const list = this.getWorkCatalog();
+                if (!q) return list;
+                return list.filter(item => item.name.toLowerCase().includes(q) || item.unit.toLowerCase().includes(q));
+            },
+
+            getWorkQty(key) {
+                const entry = this.workItems && this.workItems[key];
+                const qty = entry ? (Number(entry.qty) || 0) : 0;
+                return qty > 0 ? qty : '';
+            },
+
+            onWorkChange(item, val) {
+                const num = Number(val);
+                if (!this.workItems || typeof this.workItems !== 'object') this.workItems = {};
+                if (Number.isFinite(num) && num > 0) {
+                    this.workItems[item.key] = { name: item.name, unit: item.unit, qty: Math.round(num * 1000) / 1000 };
+                } else {
+                    delete this.workItems[item.key];
+                }
+                this.dirty = true;
+            },
+
+            addCustomWorkItem() {
+                if (!this.isAdmin) return;
+                const name = (prompt('New work item name (e.g. Earthing Pit, Stay Tightening):') || '').trim();
+                if (!name) return;
+                const unit = (prompt('Unit (e.g. No, Pole, Span, M, KM, Location):', 'No') || 'No').trim() || 'No';
+                const key = 'custom_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) + '_' + unit.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 12);
+                if (!Array.isArray(this.customWorkCatalog)) this.customWorkCatalog = [];
+                if (!this.customWorkCatalog.some(i => i.key === key)) {
+                    this.customWorkCatalog.push({ key, name, unit });
+                }
+                try {
+                    const prev = JSON.parse(localStorage.getItem('dp_custom_work_catalog') || '[]');
+                    if (Array.isArray(prev) && !prev.some(i => i.key === key)) {
+                        prev.push({ key, name, unit });
+                        localStorage.setItem('dp_custom_work_catalog', JSON.stringify(prev));
+                    }
+                } catch {}
+            },
+
+            getExportWorkDayQty(day, key) {
+                const rep = this.getExportDayReport(day);
+                const entry = rep && rep.workItems && rep.workItems[key];
+                return entry ? (Number(entry.qty) || 0) : 0;
+            },
+
+            getExportWorkRows() {
+                const days = this.getExportDays();
+                const catalog = [...this.getWorkCatalog()];
+                const seen = new Set(catalog.map(i => i.key));
+                for (const d of days) {
+                    const rep = this.getExportDayReport(d);
+                    const wi = rep && rep.workItems;
+                    if (!wi || typeof wi !== 'object') continue;
+                    for (const [key, entry] of Object.entries(wi)) {
+                        if (!seen.has(key) && entry && entry.name && (Number(entry.qty) || 0) > 0) {
+                            seen.add(key);
+                            catalog.push({ key, name: entry.name, unit: entry.unit || 'No' });
+                        }
+                    }
+                }
+                return catalog.filter(item => days.some(d => this.getExportWorkDayQty(d, item.key) > 0));
             },
 
             getExportDayManpower(date, key) {
