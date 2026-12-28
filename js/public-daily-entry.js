@@ -102,7 +102,6 @@
     function controls() {
         const editable = active && state?.editable && state.state !== 'final' && !loading && storageReady && !(running && pending?.final);
         formInputs().forEach(input => input.disabled = !editable);
-        if ($('add-work-btn')) $('add-work-btn').disabled = !editable;
         $('final').disabled = !editable || !!running;
         $('take').hidden = !active || !state || state.state === 'final' || state.editable || state.occupied;
         $('retry').hidden = !active || (!dirty && !pending) || !!running || (!state?.editable && !pending);
@@ -281,19 +280,6 @@
     $('remarks').addEventListener('input', () => change(() => { draft.remarks = $('remarks').value; }));
     $('search').addEventListener('input', () => { limit = 80; materials(); });
     if ($('work-search')) $('work-search').addEventListener('input', () => renderWorkItems());
-    if ($('add-work-btn')) $('add-work-btn').onclick = () => {
-        if (!(state?.editable && !loading)) return;
-        const name = (prompt('New work item name (e.g. Earthing Pit, Stay Tightening):') || '').trim();
-        if (!name) return;
-        const unit = (prompt('Unit (e.g. No, Pole, Span, M, KM, Location):', 'No') || 'No').trim() || 'No';
-        const key = 'custom_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) + '_' + unit.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 12);
-        const existing = getCustomWorkCatalog();
-        if (!existing.some(i => i.key === key)) {
-            existing.push({ key, name, unit });
-            try { localStorage.setItem('dp_custom_work_catalog', JSON.stringify(existing)); } catch {}
-        }
-        renderWorkItems();
-    };
     $('more').onclick = () => { limit += 80; materials(); };
     $('take').onclick = async () => {
         lastActivity = Date.now();
