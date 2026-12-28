@@ -912,6 +912,108 @@
   padding: 8px 10px;
 }
 
+.dp-sheet-page .work-items-panel {
+  flex: none;
+  padding: 8px 10px;
+}
+
+.dp-sheet-page .dp-work-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: #345b90;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.dp-sheet-page .dp-work-add-btn {
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 5px;
+  border: 1px solid #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  cursor: pointer;
+}
+
+.dp-sheet-page .dp-work-search-wrap {
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+
+.dp-sheet-page .dp-work-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  background: #ffffff;
+  border: 1px solid #d3dfef;
+  border-radius: 6px;
+  color: #1e293b;
+  font-size: 11.5px;
+}
+
+.dp-sheet-page .dp-work-search::placeholder {
+  color: #64748b;
+}
+
+.dp-sheet-page .dp-work-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
+}
+
+.dp-sheet-page .dp-work-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #dce6f3;
+}
+
+.dp-sheet-page .dp-work-meta {
+  min-width: 0;
+}
+
+.dp-sheet-page .dp-work-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+  line-height: 1.25;
+}
+
+.dp-sheet-page .dp-work-unit {
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+.dp-sheet-page .dp-work-input {
+  width: 78px;
+  padding: 5px 6px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  text-align: right;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dp-sheet-page .dp-work-empty {
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+  padding: 10px;
+}
+
 .dp-sheet-page .notes-panel summary {
   cursor: pointer;
   color: #345b90;
@@ -2674,6 +2776,47 @@ body.dp-sheet-page:is(.dark, .dark-mode, [data-theme="dark"]) {
   background: #080d1a !important;
   color: #f8fafc !important;
   border-color: #334155 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .work-items-panel {
+  background: #162033 !important;
+  border-color: #334155 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .dp-work-summary {
+  color: #38bdf8 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .dp-work-add-btn {
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  background: rgba(56, 189, 248, 0.12) !important;
+  color: #38bdf8 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .dp-work-search {
+  background: #080d1a !important;
+  border-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .dp-work-row {
+  background: rgba(15, 23, 42, 0.75) !important;
+  border-color: #334155 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .dp-work-name {
+  color: #f8fafc !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .dp-work-unit,
+:is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .dp-work-empty {
+  color: #94a3b8 !important;
+}
+
+:is(html.dark, html[data-theme="dark"], body.dark, body.dark-mode, body.dp-sheet-page.dark) .dp-work-input {
+  background: #080d1a !important;
+  border-color: #475569 !important;
+  color: #f8fafc !important;
 }
 
 /* Save Bar in Dark Mode */

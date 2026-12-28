@@ -10,7 +10,7 @@
     <link rel="icon" type="image/svg+xml"
         href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230284c7'/%3E%3Cpath d='M19 4h-1V2h-2v2H8V2H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z' fill='%23ffffff'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="css/daily-standalone.css?v=20261207_share_fix2">
-    <link rel="stylesheet" href="css/daily-progress-sheet.css?v=20261207_share_fix2">
+    <link rel="stylesheet" href="css/daily-progress-sheet.css?v=20261228_work_items">
     <script>
         try {
             var savedThemeMode = localStorage.getItem('billing_theme_mode') || localStorage.getItem('billing_theme') || '';
@@ -626,30 +626,26 @@
 
                                 <!-- Site Work Progress (Unit-wise) Section -->
                                 <details class="panel work-items-panel" open>
-                                    <summary style="display: flex; justify-content: space-between; align-items: center; gap: 8px; cursor: pointer;">
+                                    <summary class="dp-work-summary">
                                         <span>🛠️ Site Work Progress (Unit-wise)</span>
-                                        <button v-if="isAdmin" type="button" @click.stop.prevent="addCustomWorkItem()"
-                                            style="padding: 2px 8px; font-size: 11px; font-weight: 700; border-radius: 5px; border: 1px solid rgba(56,189,248,0.45); background: rgba(56,189,248,0.12); color: #38bdf8; cursor: pointer;">+ Add Work</button>
+                                        <button v-if="isAdmin" type="button" class="dp-work-add-btn" @click.stop.prevent="addCustomWorkItem()">+ Add Work</button>
                                     </summary>
-                                    <div style="margin-top: 8px; margin-bottom: 8px;">
-                                        <input type="search" v-model="workSearch"
-                                            placeholder="🔍 Search work (Pole pit, Tree, Line, DTC...)"
-                                            style="width: 100%; box-sizing: border-box; padding: 6px 9px; background: #0f172a; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; color: #f8fafc; font-size: 11px;">
+                                    <div class="dp-work-search-wrap">
+                                        <input type="search" v-model="workSearch" class="dp-work-search"
+                                            placeholder="🔍 Search work (Pole pit, Tree, Line, DTC...)">
                                     </div>
-                                    <div style="max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px;">
-                                        <div v-for="wi in getFilteredWorkCatalog()" :key="wi.key"
-                                            style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: rgba(15,23,42,0.55); border: 1px solid rgba(255,255,255,0.08);">
-                                            <div style="min-width: 0;">
-                                                <div style="font-size: 12px; font-weight: 700; color: #f8fafc; line-height: 1.25;">{{ wi.name }}</div>
-                                                <div style="font-size: 10px; color: #94a3b8;">Unit: <strong>{{ wi.unit }}</strong></div>
+                                    <div class="dp-work-list">
+                                        <div v-for="wi in getFilteredWorkCatalog()" :key="wi.key" class="dp-work-row">
+                                            <div class="dp-work-meta">
+                                                <div class="dp-work-name">{{ wi.name }}</div>
+                                                <div class="dp-work-unit">Unit: <strong>{{ wi.unit }}</strong></div>
                                             </div>
-                                            <input type="number" min="0" step="any"
+                                            <input type="number" min="0" step="any" class="dp-work-input"
                                                 :value="getWorkQty(wi.key)"
                                                 :disabled="!canEnterLocation || busy || !canEditCurrentDate"
-                                                @input="onWorkChange(wi, $event.target.value)"
-                                                style="width: 78px; padding: 5px 6px; background: #0f172a; border: 1px solid rgba(255,255,255,0.18); border-radius: 5px; text-align: right; color: #fff; font-size: 12px; font-weight: 700;">
+                                                @input="onWorkChange(wi, $event.target.value)">
                                         </div>
-                                        <div v-if="!getFilteredWorkCatalog().length" style="font-size: 11px; color: #94a3b8; text-align: center; padding: 10px;">
+                                        <div v-if="!getFilteredWorkCatalog().length" class="dp-work-empty">
                                             No matching work items.
                                         </div>
                                     </div>
