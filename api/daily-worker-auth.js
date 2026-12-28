@@ -403,7 +403,7 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
     async function recordHistory({ contractorId, date, version, savedAt, savedBy, report, source }) {
         const stamp = Date.parse(savedAt);
         const key = 'entry_event_' + hash(contractorId) + '_' + String(9999999999999 - stamp).padStart(13, '0') + '_' + hash(source + '|' + date + '|' + normalizeLocation(report.locationId) + '|' + version);
-        const value = { contractorId, date, locationId: normalizeLocation(report.locationId), locationName: report.locationName || 'Legacy / Unassigned', version, savedAt, savedBy, source, quantities: report.quantities || {}, manpower: report.manpower || {}, remarks: report.remarks || '' };
+        const value = { contractorId, date, locationId: normalizeLocation(report.locationId), locationName: report.locationName || 'Legacy / Unassigned', version, savedAt, savedBy, source, quantities: report.quantities || {}, manpower: report.manpower || {}, workItems: report.workItems || {}, remarks: report.remarks || '' };
         await db.atomicDailyRecord(key, old => old ? { result: null } : { value, result: null });
     }
 
@@ -452,7 +452,7 @@ module.exports = function createWorkerAuth({ db, auth, now = Date.now, drive }) 
             const locationId = normalizeLocation(incoming.locationId);
             const location = locationId ? await locations.get(cid, locationId) : null;
             const legacy = await read('shared_report_' + hash(reportKey({ contractorId: cid, date, locationId })));
-            const digest = hash(JSON.stringify({ quantities: incoming.quantities || {}, manpower: incoming.manpower || {}, remarks: incoming.remarks || '' }));
+            const digest = hash(JSON.stringify({ quantities: incoming.quantities || {}, manpower: incoming.manpower || {}, workItems: incoming.workItems || {}, remarks: incoming.remarks || '' }));
             const isFinal = incoming.final === true || incoming.state === 'final';
             const report = await db.atomicDailyRecord(controlKey(cid, date, locationId), old => {
                 if (!old && previous?.state === 'final' && actor.role !== 'admin') fail(423, 'Saved entry locked. Only an administrator can unlock it.');

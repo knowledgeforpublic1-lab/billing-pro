@@ -585,6 +585,19 @@ window.DailyProgressModule = {
             room: Math.max(0, Math.round(Number(this.dailyProgressManpower && this.dailyProgressManpower.room || 0) * 100) / 100)
         };
 
+        const cleanWork = {};
+        for (const [k, item] of Object.entries(this.dailyProgressWorkItems || {})) {
+            if (!item || typeof item !== 'object') continue;
+            const num = Number(item.qty);
+            if (num > 0) {
+                cleanWork[k] = {
+                    name: String(item.name || k).trim().slice(0, 120),
+                    unit: String(item.unit || 'No').trim().slice(0, 20),
+                    qty: Math.round(num * 1000) / 1000
+                };
+            }
+        }
+
         const reports = this.dailyProgressData.reports;
         const normC = this.normContractorId(cid);
 
@@ -602,6 +615,7 @@ window.DailyProgressModule = {
             locationName: this.dailyProgressLocationName(),
             quantities: cleanQ,
             manpower: cleanMan,
+            workItems: cleanWork,
             remarks: String(this.dailyProgressRemarks || '').trim(),
             version: existingIdx >= 0 ? Math.max(currentVer, Number(reports[existingIdx].version || 0) + 1) : currentVer,
             updatedAt: new Date().toISOString()
@@ -657,11 +671,13 @@ window.DailyProgressModule = {
                 augur: Number(r.manpower && r.manpower.augur) || 0,
                 room: Number(r.manpower && r.manpower.room) || 0
             };
+            this.dailyProgressWorkItems = (r.workItems && typeof r.workItems === 'object') ? JSON.parse(JSON.stringify(r.workItems)) : {};
             this.dailyProgressRemarks = r.remarks || '';
             this.dailyProgressVersion = r.version || 1;
             this.dailyProgressLocked = r.state !== 'open';
         } else {
             this.dailyProgressQuantities = {};
+            this.dailyProgressWorkItems = {};
             this.dailyProgressManpower = {
                 leader: 0,
                 skilled: 0,
@@ -704,6 +720,127 @@ window.DailyProgressModule = {
         this.dailyProgressDirty = true;
         this.syncCurrentDailyProgressDraft();
         this.debouncedSaveDailyProgressData();
+    },
+
+    getDailyProgressDefaultWorkCatalog() {
+        return [
+            { key: 'pole_pit_digging', name: 'Pole Pit Digging', unit: 'No' },
+            { key: 'stay_pit_digging', name: 'Stay Pit Digging', unit: 'No' },
+            { key: 'pole_shifting', name: 'Pole Shifting', unit: 'No' },
+            { key: 'pole_loading', name: 'Pole Loading', unit: 'No' },
+            { key: 'pole_unloading', name: 'Pole Unloading', unit: 'No' },
+            { key: 'pole_erection', name: 'Pole Erection (Manual)', unit: 'No' },
+            { key: 'new_dtc_charged', name: 'New DTC Charged', unit: 'No' },
+            { key: 'existing_dtc_charged', name: 'Existing DTC Charged', unit: 'No' },
+            { key: 'spcp_jumper', name: 'SPCP / LT Jumper', unit: 'No' },
+            { key: 'muffing', name: 'Muffing', unit: 'Pole' },
+            { key: 'tree_trimming', name: 'Tree Trimming', unit: 'M' },
+            { key: 'line_charge', name: 'Line Charge', unit: 'KM' },
+            { key: 'lt_ht_wiring', name: 'LT / HT Wiring', unit: 'Span' },
+            { key: 'ab_cable_shifting', name: 'AB Cable Shifting', unit: 'Span' },
+            { key: 'line_dismantle', name: 'Line Dismantle', unit: 'Span' },
+            { key: 'lt_dummy', name: 'LT Dummy', unit: 'Span' },
+            { key: 'bifurcation_work', name: 'Bifurcation Work', unit: 'Location' }
+        ];
+    },
+
+    getDailyProgressWorkCatalog() {
+        const list = [...this.getDailyProgressDefaultWorkCatalog()];
+        const seen = new Set(list.map(x => x.key));
+        let storedCustom = [];
+        try {
+            storedCustom = JSON.parse(localStorage.getItem('dp_custom_work_catalog') || '[]');
+        } catch (_) { storedCustom = []; }
+        const addItem = (key, name, unit) => {
+            if (!key || seen.has(key)) return;
+            seen.add(key);
+            list.push({ key, name: name || key, unit: unit || 'No' });
+        };
+        (Array.isArray(storedCustom) ? storedCustom : []).forEach(c => addItem(c.key, c.name, c.unit));
+        (Array.isArray(this.dailyProgressCustomWorkCatalog) ? this.dailyProgressCustomWorkCatalog : []).forEach(c => addItem(c.key, c.name, c.unit));
+        for (const [k, v] of Object.entries(this.dailyProgressWorkItems || {})) {
+            if (v && typeof v === 'object') addItem(k, v.name, v.unit);
+        }
+        const reports = (this.dailyProgressData && this.dailyProgressData.reports) || [];
+        for (const rep of reports) {
+            if (rep && rep.workItems && typeof rep.workItems === 'object') {
+                for (const [k, v] of Object.entries(rep.workItems)) {
+                    if (v && typeof v === 'object') addItem(k, v.name, v.unit);
+                }
+            }
+        }
+        return list;
+    },
+
+    getDailyProgressFilteredWorkCatalog() {
+        const all = this.getDailyProgressWorkCatalog();
+        const q = String(this.dailyProgressWorkSearch || '').trim().toLowerCase();
+        if (!q) return all;
+        return all.filter(it => it.name.toLowerCase().includes(q) || it.unit.toLowerCase().includes(q));
+    },
+
+    getDailyProgressWorkQty(key) {
+        const entry = this.dailyProgressWorkItems && this.dailyProgressWorkItems[key];
+        return entry ? (Number(entry.qty) || 0) : 0;
+    },
+
+    onDailyProgressWorkChange(item, val) {
+        if (!item || !item.key) return;
+        const num = val === '' ? 0 : Number(val);
+        if (isNaN(num) || num < 0) return;
+        const map = { ...(this.dailyProgressWorkItems || {}) };
+        if (num > 0) {
+            map[item.key] = { name: item.name, unit: item.unit, qty: Math.round(num * 1000) / 1000 };
+        } else {
+            delete map[item.key];
+        }
+        this.dailyProgressWorkItems = map;
+        this.dailyProgressDirty = true;
+        this.syncCurrentDailyProgressDraft();
+        this.debouncedSaveDailyProgressData();
+    },
+
+    addCustomDailyProgressWork() {
+        const name = (typeof prompt === 'function') ? prompt('Naye kaam ka naam likhein (jaise: Stay Concrete, Guarding Work):') : '';
+        if (!name || !String(name).trim()) return;
+        const unitRaw = (typeof prompt === 'function') ? prompt('Unit likhein (No, Pole, M, KM, Span, Location):', 'No') : 'No';
+        if (unitRaw === null) return;
+        const cleanName = String(name).trim().slice(0, 120);
+        const cleanUnit = String(unitRaw || 'No').trim().slice(0, 20) || 'No';
+        const key = 'custom_' + cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50);
+        const item = { key, name: cleanName, unit: cleanUnit };
+        const next = [...(Array.isArray(this.dailyProgressCustomWorkCatalog) ? this.dailyProgressCustomWorkCatalog : []), item];
+        this.dailyProgressCustomWorkCatalog = next;
+        try {
+            const existing = JSON.parse(localStorage.getItem('dp_custom_work_catalog') || '[]');
+            const merged = [...(Array.isArray(existing) ? existing.filter(x => x && x.key !== key) : []), item];
+            localStorage.setItem('dp_custom_work_catalog', JSON.stringify(merged));
+        } catch (_) {}
+        this.showToast(`Added "${cleanName}" (${cleanUnit})`, 'Check');
+    },
+
+    getDailyProgressExportWorkDayQty(day, key) {
+        const rep = this.getDailyProgressDayReport(day);
+        const entry = rep && rep.workItems && rep.workItems[key];
+        return entry ? (Number(entry.qty) || 0) : 0;
+    },
+
+    getDailyProgressExportWorkRows() {
+        const days = this.getDailyProgressExportDays();
+        const catalog = [...this.getDailyProgressWorkCatalog()];
+        const seen = new Set(catalog.map(i => i.key));
+        for (const d of days) {
+            const rep = this.getDailyProgressDayReport(d);
+            const wi = rep && rep.workItems;
+            if (!wi || typeof wi !== 'object') continue;
+            for (const [key, entry] of Object.entries(wi)) {
+                if (!seen.has(key) && entry && entry.name && (Number(entry.qty) || 0) > 0) {
+                    seen.add(key);
+                    catalog.push({ key, name: entry.name, unit: entry.unit || 'No' });
+                }
+            }
+        }
+        return catalog.filter(item => days.some(d => this.getDailyProgressExportWorkDayQty(d, item.key) > 0));
     },
 
     async saveDailyProgressReport() {
@@ -1150,10 +1287,11 @@ window.DailyProgressModule = {
             for (const rep of reportsByDate.values()) {
                 if (!rep || rep.deleted) continue;
                 const hasQty = rep.quantities && Object.values(rep.quantities).some(v => Number(v) > 0);
+                const hasWork = rep.workItems && Object.values(rep.workItems).some(w => Number(w && w.qty) > 0);
                 const mp = rep.manpower || {};
                 const hasMp = ['leader', 'skilled', 'unskilled', 'tractor', 'augur', 'room'].some(k => Number(mp[k]) > 0);
                 const hasRem = !!(rep.remarks && String(rep.remarks).trim());
-                if (hasQty || hasMp || hasRem) {
+                if (hasQty || hasWork || hasMp || hasRem) {
                     hasAnyRangeData = true;
                     break;
                 }
@@ -1420,6 +1558,57 @@ window.DailyProgressModule = {
                 const grandAiCell = ws.getCell(totalColLetter + effectiveGrandRowNum);
                 grandAiCell.value = { formula: `SUM(E${effectiveGrandRowNum}:${lastDayColLetter}${effectiveGrandRowNum})`, result: grandRounded };
                 grandAiCell.numFmt = qtyFmt(grandRounded);
+
+                // Site Work Progress (Unit-wise) section between Grand Total and Remarks
+                const activeWorkRows = this.getDailyProgressWorkCatalog().filter(item =>
+                    chunk.some(d => {
+                        const rep = reportsByDate.get(d);
+                        return rep && rep.workItems && rep.workItems[item.key] && Number(rep.workItems[item.key].qty) > 0;
+                    })
+                );
+                if (activeWorkRows.length > 0) {
+                    const origRemHdr = effectiveRemarkHdrRow;
+                    const origRemEnd = effectiveRemarkStartRow + 25;
+                    for (let r = origRemHdr; r <= origRemEnd; r++) {
+                        try { ws.unMergeCells(`A${r}:${totalColLetter}${r}`); } catch (_) { }
+                    }
+                    const workHdrRow = effectiveGrandRowNum + 2;
+                    try { ws.mergeCells(`A${workHdrRow}:${totalColLetter}${workHdrRow}`); } catch (_) { }
+                    const hdrCell = ws.getCell('A' + workHdrRow);
+                    hdrCell.value = 'SITE WORK PROGRESS (UNIT-WISE)';
+                    hdrCell.font = { bold: true, size: 10, color: { argb: 'FF1E293B' } };
+                    hdrCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD6DCE5' } };
+
+                    activeWorkRows.forEach((wItem, wIdx) => {
+                        const rNum = workHdrRow + 1 + wIdx;
+                        ws.getCell('A' + rNum).value = wIdx + 1;
+                        ws.getCell('B' + rNum).value = 'WORK';
+                        ws.getCell('C' + rNum).value = wItem.name;
+                        ws.getCell('D' + rNum).value = wItem.unit;
+                        let rowSum = 0;
+                        chunk.forEach((date, i) => {
+                            const colLetter = getColLetter(i + 4);
+                            const rep = reportsByDate.get(date);
+                            const val = (rep && rep.workItems && rep.workItems[wItem.key]) ? (Number(rep.workItems[wItem.key].qty) || 0) : 0;
+                            if (val > 0) {
+                                rowSum += val;
+                                const c = ws.getCell(colLetter + rNum);
+                                c.value = val;
+                                c.numFmt = qtyFmt(val);
+                            }
+                        });
+                        const totCell = ws.getCell(totalColLetter + rNum);
+                        const roundedSum = Math.round(rowSum * 1000) / 1000;
+                        totCell.value = { formula: `SUM(E${rNum}:${lastDayColLetter}${rNum})`, result: roundedSum };
+                        totCell.numFmt = qtyFmt(roundedSum);
+                    });
+
+                    effectiveRemarkHdrRow = workHdrRow + activeWorkRows.length + 2;
+                    effectiveRemarkStartRow = effectiveRemarkHdrRow + 1;
+                    for (let r = effectiveRemarkHdrRow; r <= effectiveRemarkStartRow + 25; r++) {
+                        try { ws.mergeCells(`A${r}:${totalColLetter}${r}`); } catch (_) { }
+                    }
+                }
 
                 // Remark Date wise section (dd-mm-yyyy format)
                 ws.getCell('A' + effectiveRemarkHdrRow).value = 'Remark Date wise';

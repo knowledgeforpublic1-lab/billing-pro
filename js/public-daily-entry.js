@@ -10,8 +10,76 @@
     let locationId = '', today = '';
     let lastError = '';
     let lastActivity = Date.now(), loading = false, storageReady = false, active = false, stagedRecovery;
-    const formInputs = () => document.querySelectorAll('#materials input,#manpower input,#charges input,#remarks');
-    function blank() { return { quantities: {}, manpower: {}, remarks: '' }; }
+    const formInputs = () => document.querySelectorAll('#materials input,#manpower input,#charges input,#work-items input,#remarks');
+    const DEFAULT_WORK_ITEMS = [
+        { key: 'pole_pit_digging', name: 'Pole Pit Digging', unit: 'No' },
+        { key: 'stay_pit_digging', name: 'Stay Pit Digging', unit: 'No' },
+        { key: 'pole_shifting', name: 'Pole Shifting', unit: 'No' },
+        { key: 'pole_loading', name: 'Pole Loading', unit: 'No' },
+        { key: 'pole_unloading', name: 'Pole Unloading', unit: 'No' },
+        { key: 'pole_erection', name: 'Pole Erection', unit: 'No' },
+        { key: 'new_dtc_charged', name: 'New DTC Charged', unit: 'No' },
+        { key: 'existing_dtc_charged', name: 'Existing DTC Charged', unit: 'No' },
+        { key: 'spcp_jumper', name: 'SPCP / Jumper', unit: 'No' },
+        { key: 'muffing', name: 'Muffing', unit: 'Pole' },
+        { key: 'tree_trimming', name: 'Tree Trimming', unit: 'M' },
+        { key: 'line_charge', name: 'Line Charge', unit: 'KM' },
+        { key: 'lt_ht_wiring', name: 'LT / HT Wiring', unit: 'Span' },
+        { key: 'ab_cable_shifting', name: 'AB Cable Shifting', unit: 'Span' },
+        { key: 'line_dismantle', name: 'Line Dismantle', unit: 'Span' },
+        { key: 'lt_dummy', name: 'LT Dummy', unit: 'Span' },
+        { key: 'bifurcation_work', name: 'Bifurcation Work', unit: 'Location' }
+    ];
+    function getCustomWorkCatalog() {
+        try { const arr = JSON.parse(localStorage.getItem('dp_custom_work_catalog') || '[]'); return Array.isArray(arr) ? arr : []; }
+        catch { return []; }
+    }
+    function getWorkCatalog() {
+        const list = [...DEFAULT_WORK_ITEMS];
+        const seen = new Set(list.map(i => i.key));
+        for (const item of getCustomWorkCatalog()) {
+            if (item && item.key && !seen.has(item.key)) { seen.add(item.key); list.push(item); }
+        }
+        const wi = (draft && draft.workItems) || {};
+        for (const [key, entry] of Object.entries(wi)) {
+            if (!seen.has(key) && entry && entry.name) {
+                seen.add(key);
+                list.push({ key, name: entry.name, unit: entry.unit || 'No' });
+            }
+        }
+        return list;
+    }
+    function renderWorkItems() {
+        const container = $('work-items');
+        if (!container) return;
+        const q = ($('work-search')?.value || '').trim().toLowerCase();
+        const list = getWorkCatalog().filter(item => !q || item.name.toLowerCase().includes(q) || item.unit.toLowerCase().includes(q));
+        container.replaceChildren();
+        const wi = (draft && draft.workItems) || {};
+        list.forEach(item => {
+            const row = document.createElement('label');
+            row.className = 'man-row';
+            row.textContent = `${item.name} (${item.unit})`;
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.min = '0';
+            input.step = 'any';
+            const existing = wi[item.key];
+            const val = existing && Number(existing.qty) > 0 ? Number(existing.qty) : '';
+            input.value = val;
+            input.disabled = !(state?.editable && !loading);
+            input.addEventListener('input', () => change(() => {
+                if (!input.validity.valid) return false;
+                if (!draft.workItems || typeof draft.workItems !== 'object') draft.workItems = {};
+                const qty = Number(input.value || 0);
+                if (qty > 0) draft.workItems[item.key] = { name: item.name, unit: item.unit, qty };
+                else delete draft.workItems[item.key];
+            }));
+            row.append(input);
+            container.append(row);
+        });
+    }
+    function blank() { return { quantities: {}, manpower: {}, workItems: {}, remarks: '' }; }
     function message(text, error = false) { $('message').textContent = text; $('message').className = error ? 'error' : ''; }
     async function request(path, body) {
         if (path.startsWith('/report/') && locationId) path += (path.includes('?') ? '&' : '?') + 'locationId=' + encodeURIComponent(locationId);
@@ -34,6 +102,7 @@
     function controls() {
         const editable = active && state?.editable && state.state !== 'final' && !loading && storageReady && !(running && pending?.final);
         formInputs().forEach(input => input.disabled = !editable);
+        if ($('add-work-btn')) $('add-work-btn').disabled = !editable;
         $('final').disabled = !editable || !!running;
         $('take').hidden = !active || !state || state.state === 'final' || state.editable || state.occupied;
         $('retry').hidden = !active || (!dirty && !pending) || !!running || (!state?.editable && !pending);
@@ -75,6 +144,7 @@
             });
         }
         $('remarks').value = draft.remarks || '';
+        renderWorkItems();
         controls();
     }
     function change(update) {
@@ -210,6 +280,20 @@
     $('date').addEventListener('change', event => { if (event.target.value) open(event.target.value); });
     $('remarks').addEventListener('input', () => change(() => { draft.remarks = $('remarks').value; }));
     $('search').addEventListener('input', () => { limit = 80; materials(); });
+    if ($('work-search')) $('work-search').addEventListener('input', () => renderWorkItems());
+    if ($('add-work-btn')) $('add-work-btn').onclick = () => {
+        if (!(state?.editable && !loading)) return;
+        const name = (prompt('New work item name (e.g. Earthing Pit, Stay Tightening):') || '').trim();
+        if (!name) return;
+        const unit = (prompt('Unit (e.g. No, Pole, Span, M, KM, Location):', 'No') || 'No').trim() || 'No';
+        const key = 'custom_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) + '_' + unit.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 12);
+        const existing = getCustomWorkCatalog();
+        if (!existing.some(i => i.key === key)) {
+            existing.push({ key, name, unit });
+            try { localStorage.setItem('dp_custom_work_catalog', JSON.stringify(existing)); } catch {}
+        }
+        renderWorkItems();
+    };
     $('more').onclick = () => { limit += 80; materials(); };
     $('take').onclick = async () => {
         lastActivity = Date.now();

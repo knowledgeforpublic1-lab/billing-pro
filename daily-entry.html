@@ -8,8 +8,8 @@
   <script src="/js/storage-transport.js?v=20261118_review4"></script>
 <script defer src="/js/daily-worker-auth.js?v=20261119_fast_login_v1"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-  <script defer src="/js/daily-progress.js?v=20261204_stock_catalog"></script>
-  <script defer src="/js/public-daily-entry.js?v=20261130_shared_export"></script>
+  <script defer src="/js/daily-progress.js?v=20261228_work_items"></script>
+  <script defer src="/js/public-daily-entry.js?v=20261228_work_items"></script>
 </head>
 <body>
   <main>
@@ -28,7 +28,7 @@
     <div id="workspace" hidden>
       <div class="layout">
         <section><div class="section-heading"><h2>Materials consumed</h2><span id="count"></span></div><label class="search">Search material<input id="search" type="search" placeholder="Material name or SAP code"></label><div id="materials"></div><button id="more" hidden>Show more materials</button></section>
-        <aside><section><h2>Manpower</h2><div id="manpower"></div><details><summary>Equipment &amp; daily charges (₹)</summary><div id="charges"></div></details></section><section><label>Site notes<textarea id="remarks" maxlength="5000" rows="5" placeholder="Work completed, location or site notes"></textarea></label></section></aside>
+        <aside><section><h2>Manpower</h2><div id="manpower"></div><details><summary>Equipment &amp; daily charges (₹)</summary><div id="charges"></div></details></section><section><details open><summary style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;"><span>Site Work Progress (Unit-wise)</span><button id="add-work-btn" type="button" style="padding:3px 8px;font-size:12px;">+ Add Work</button></summary><label class="search" style="margin-top:8px;">Search work item<input id="work-search" type="search" placeholder="Pole pit, line charge, muffing..."></label><div id="work-items"></div></details></section><section><label>Site notes<textarea id="remarks" maxlength="5000" rows="5" placeholder="Work completed, location or site notes"></textarea></label></section></aside>
       </div>
       <footer><span id="save-state">Draft not saved yet</span><button id="final" disabled>Save &amp; lock entry</button></footer>
     </div>

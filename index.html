@@ -2290,6 +2290,26 @@
                                 </details>
                             </div>
 
+                            <!-- 🧱 SITE WORK PROGRESS (UNIT-WISE) -->
+                            <details class="dp-panel" open>
+                                <summary style="cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 0.84rem;">
+                                    <span>🛠️ Site Work Progress (Unit-wise)</span>
+                                    <button type="button" class="btn btn-secondary" @click.stop.prevent="addCustomDailyProgressWork()" style="padding: 2px 8px; font-size: 0.7rem; font-weight: 700;">+ Add Work</button>
+                                </summary>
+                                <div style="margin-top: 8px; margin-bottom: 8px;">
+                                    <input type="text" v-model="dailyProgressWorkSearch" placeholder="🔍 Search work (Pole pit, Tree, Line, DTC...)" style="width: 100%; padding: 5px 8px; font-size: 0.76rem; border: 1px solid var(--border-subtle, rgba(148,163,184,0.35)); border-radius: 5px; background: var(--bg-input, #fff); color: var(--text-main);">
+                                </div>
+                                <div style="max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;">
+                                    <div v-for="wItem in getDailyProgressFilteredWorkCatalog()" :key="wItem.key" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-radius: 6px; background: rgba(148, 163, 184, 0.08);">
+                                        <div style="flex: 1; min-width: 0;">
+                                            <div style="font-size: 0.76rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" :title="wItem.name">{{ wItem.name }}</div>
+                                            <div style="font-size: 0.66rem; color: var(--text-muted);">Unit: <strong>{{ wItem.unit }}</strong></div>
+                                        </div>
+                                        <input type="number" min="0" step="any" :value="getDailyProgressWorkQty(wItem.key) || ''" @input="onDailyProgressWorkChange(wItem, $event.target.value)" placeholder="0" style="width: 72px; text-align: right; padding: 4px 6px; font-size: 0.78rem; font-weight: 700; border: 1px solid var(--border-subtle, rgba(148,163,184,0.4)); border-radius: 5px; background: var(--bg-input, #fff); color: var(--text-main);">
+                                    </div>
+                                </div>
+                            </details>
+
                             <details class="dp-panel dp-sheet-notes"><summary>Site notes &amp; remarks</summary>
                                 <div class="dp-panel-header">
                                     <h2><span>03</span> Site Notes &amp; Remarks</h2>
@@ -2747,10 +2767,31 @@
                                         </td>
                                     </tr>
 
-                                    <tr v-if="!getDailyProgressExportPreviewItems().length">
+                                    <tr v-if="!getDailyProgressExportPreviewItems().length && !getDailyProgressExportWorkRows().length">
                                         <td :colspan="5 + getDailyProgressExportDays().length + 2" style="text-align: center; padding: 30px; color: var(--text-muted);">
                                             No matching items. Select All Sheet Rows or clear the search.
                                         </td>
+                                    </tr>
+
+                                    <tr v-if="getDailyProgressExportWorkRows().length" style="background: rgba(59, 130, 246, 0.12); font-weight: 800;">
+                                        <td :colspan="5 + getDailyProgressExportDays().length + 2" style="padding: 6px 10px; font-size: 0.76rem; color: var(--dp-accent-blue, #1d4ed8);">
+                                            🛠️ SITE WORK PROGRESS (UNIT-WISE)
+                                        </td>
+                                    </tr>
+                                    <tr v-for="(wItem, wIdx) in getDailyProgressExportWorkRows()" :key="'exp-work-' + wItem.key" style="background: rgba(59, 130, 246, 0.03);">
+                                        <td class="st-row">{{ wIdx + 1 }}</td>
+                                        <td class="st-code">WORK</td>
+                                        <td class="st-name" style="font-weight: 600;">{{ wItem.name }}</td>
+                                        <td class="st-unit">{{ wItem.unit }}</td>
+                                        <td class="st-issue">-</td>
+                                        <td v-for="day in getDailyProgressExportDays()" :key="'exp-w-' + wItem.key + '-' + day" class="dp-excel-day-cell">
+                                            <span v-if="getDailyProgressExportWorkDayQty(day, wItem.key) > 0" class="dp-excel-val">{{ getDailyProgressExportWorkDayQty(day, wItem.key) }}</span>
+                                            <span v-else class="dp-excel-val-zero">-</span>
+                                        </td>
+                                        <td class="dp-excel-tot-col" style="font-weight: 800;">
+                                            {{ Math.round(getDailyProgressExportDays().reduce((acc, d) => acc + getDailyProgressExportWorkDayQty(d, wItem.key), 0) * 1000) / 1000 }}
+                                        </td>
+                                        <td class="dp-excel-bal-col">-</td>
                                     </tr>
                                 </tbody>
                                 <tfoot v-if="getDailyProgressExportPreviewItems().length">
@@ -5176,10 +5217,10 @@
     <script defer src="js/sap-work-orders.js?v=20261206_audit_fix"></script>
     <script defer src="js/data/default-daily-progress.js?v=20261206_audit_fix"></script>
     <script defer src="js/share-link.js?v=20261206_audit_fix"></script>
-    <script defer src="js/daily-progress-edit-20261203.js?v=20261206_audit_fix"></script>
+    <script defer src="js/daily-progress-edit-20261203.js?v=20261228_work_items"></script>
     <script defer src="js/daily-progress-access-edit-20261203.js?v=20261225_fast_boot"></script>
     <!-- Core Application (creates and mounts Vue app) -->
-    <script defer src="js/core/app-edit-20261203.js?v=20261225_fast_boot"></script>
+    <script defer src="js/core/app-edit-20261203.js?v=20261228_work_items"></script>
 </body>
 
 </html>

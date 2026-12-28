@@ -38,7 +38,24 @@ module.exports = function createService({ db, drive, now = Date.now, items = [],
         }
         const remarks = String(payload.remarks || '').trim();
         if (remarks.length > 5000) fail(400, 'Remarks too long');
-        return { quantities, manpower, remarks };
+        const workItems = {};
+        if (payload.workItems && typeof payload.workItems === 'object' && !Array.isArray(payload.workItems)) {
+            for (const [k, item] of Object.entries(payload.workItems)) {
+                if (!item || typeof item !== 'object') continue;
+                const key = String(k).trim().slice(0, 80);
+                if (!key) continue;
+                const qty = Number(item.qty);
+                if (!Number.isFinite(qty) || qty < 0 || qty > 1e9) continue;
+                if (qty > 0) {
+                    workItems[key] = {
+                        name: String(item.name || key).trim().slice(0, 120),
+                        unit: String(item.unit || 'No').trim().slice(0, 20),
+                        qty: Math.round(qty * 1000) / 1000
+                    };
+                }
+            }
+        }
+        return { quantities, manpower, remarks, workItems };
     }
     async function contractor(cid) { return read(linkKey(cid)); }
     async function authorize(token) {
