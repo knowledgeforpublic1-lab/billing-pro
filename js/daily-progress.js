@@ -819,6 +819,119 @@ window.DailyProgressModule = {
         this.showToast(`Added "${cleanName}" (${cleanUnit})`, 'Check');
     },
 
+    getDailyProgressConcreteDefaultConfig() {
+        return {
+            enabled: true,
+            poleConcreteVol: 0.35,
+            muffingConcreteVol: 0.048,
+            stayConcreteVol: 0.125,
+            cementBagsPerCmt: 6.3,
+            sandCmtPerCmt: 0.44,
+            aggCmtPerCmt: 0.88
+        };
+    },
+
+    getDailyProgressConcreteRatioConfig() {
+        const def = this.getDailyProgressConcreteDefaultConfig();
+        if (this.dailyProgressConcreteConfig && typeof this.dailyProgressConcreteConfig === 'object') {
+            return { ...def, ...this.dailyProgressConcreteConfig };
+        }
+        try {
+            const saved = JSON.parse(localStorage.getItem('dp_concrete_ratio_config') || 'null');
+            if (saved && typeof saved === 'object') {
+                const merged = { ...def, ...saved };
+                this.dailyProgressConcreteConfig = merged;
+                return merged;
+            }
+        } catch (_) {}
+        return def;
+    },
+
+    saveDailyProgressConcreteRatioConfig(nextCfg) {
+        const def = this.getDailyProgressConcreteDefaultConfig();
+        const raw = nextCfg || this.dailyProgressConcreteConfig || def;
+        const clean = {
+            enabled: raw.enabled !== false,
+            poleConcreteVol: Math.max(0, Number(raw.poleConcreteVol) || 0),
+            muffingConcreteVol: Math.max(0, Number(raw.muffingConcreteVol) || 0),
+            stayConcreteVol: Math.max(0, Number(raw.stayConcreteVol) || 0),
+            cementBagsPerCmt: Math.max(0, Number(raw.cementBagsPerCmt) || 0),
+            sandCmtPerCmt: Math.max(0, Number(raw.sandCmtPerCmt) || 0),
+            aggCmtPerCmt: Math.max(0, Number(raw.aggCmtPerCmt) || 0)
+        };
+        this.dailyProgressConcreteConfig = clean;
+        try { localStorage.setItem('dp_concrete_ratio_config', JSON.stringify(clean)); } catch (_) {}
+        const memo = _getDpMemo(this);
+        memo.totals = null;
+        memo.preview = null;
+    },
+
+    openDailyProgressConcreteRatioModal() {
+        this.dailyProgressConcreteConfig = { ...this.getDailyProgressConcreteRatioConfig() };
+        this.dailyProgressConcreteModal = true;
+    },
+
+    resetDailyProgressConcreteRatioConfig() {
+        this.saveDailyProgressConcreteRatioConfig(this.getDailyProgressConcreteDefaultConfig());
+        if (typeof this.showToast === 'function') this.showToast('M15 (1:2:4) Concrete Ratio reset to default.', 'Check');
+    },
+
+    getDailyProgressAutoConcreteMap(rep, items, asOf) {
+        const out = new Map();
+        const cfg = this.getDailyProgressConcreteRatioConfig();
+        if (!cfg.enabled || !rep || !rep.workItems || !Array.isArray(items) || !items.length) return out;
+        const wi = rep.workItems;
+        const poleQty = Number(wi.pole_erection && wi.pole_erection.qty) || 0;
+        const muffQty = Number(wi.muffing && wi.muffing.qty) || 0;
+        const stayQty = Number(wi.stay_pit_digging && wi.stay_pit_digging.qty) || 0;
+        const totalVol = (poleQty * cfg.poleConcreteVol) + (muffQty * cfg.muffingConcreteVol) + (stayQty * cfg.stayConcreteVol);
+        if (!(totalVol > 0)) return out;
+
+        const round3 = v => Math.round(v * 1000) / 1000;
+        const cementBags = round3(totalVol * cfg.cementBagsPerCmt);
+        const sandCmt = round3(totalVol * cfg.sandCmtPerCmt);
+        const aggCmt = round3(totalVol * cfg.aggCmtPerCmt);
+
+        const hasIssued = it => {
+            if (!it || it.savedUnitConflict || typeof this.getDailyProgressItemStock !== 'function') return false;
+            const st = this.getDailyProgressItemStock(it, asOf);
+            return !!(st && st.totalIssued > 0);
+        };
+        const pickBest = (list, preferRe) => {
+            if (!list.length) return null;
+            return list.find(it => preferRe && preferRe.test(String(it.name || '')) && hasIssued(it))
+                || list.find(it => hasIssued(it))
+                || list.find(it => preferRe && preferRe.test(String(it.name || '')))
+                || list[0];
+        };
+
+        const cementItem = pickBest(items.filter(it => /CEMENT/i.test(String(it.name || ''))), /OPC\s*53/i);
+        const sandItem = pickBest(items.filter(it => /\bSAND\b/i.test(String(it.name || ''))), /M\s*SAND/i);
+        const agg20 = pickBest(items.filter(it => /AGGREGATE\s*20\s*MM/i.test(String(it.name || ''))));
+        const agg40 = pickBest(items.filter(it => /AGGREGATE\s*40\s*MM/i.test(String(it.name || ''))));
+        const aggAny = pickBest(items.filter(it => /AGGREGATE/i.test(String(it.name || ''))));
+
+        if (cementItem && cementBags > 0) out.set(String(cementItem.id), cementBags);
+        if (sandItem && sandCmt > 0) out.set(String(sandItem.id), sandCmt);
+        if (aggCmt > 0) {
+            const has20 = agg20 && hasIssued(agg20);
+            const has40 = agg40 && hasIssued(agg40);
+            if (has20 && has40) {
+                const half = round3(aggCmt / 2);
+                const rem = round3(aggCmt - half);
+                out.set(String(agg20.id), half);
+                out.set(String(agg40.id), rem);
+            } else if (has20 || (agg20 && !has40)) {
+                out.set(String(agg20.id), aggCmt);
+            } else if (agg40) {
+                out.set(String(agg40.id), aggCmt);
+            } else if (aggAny) {
+                out.set(String(aggAny.id), aggCmt);
+            }
+        }
+        return out;
+    },
+
     getDailyProgressExportWorkDayQty(day, key) {
         const rep = this.getDailyProgressDayReport(day);
         const entry = rep && rep.workItems && rep.workItems[key];
@@ -1327,6 +1440,11 @@ window.DailyProgressModule = {
                 await workbook.xlsx.load(templateBuffer);
             }
 
+            const autoConcreteByDate = new Map();
+            for (let i = 0; i < days.length; i++) {
+                const d = days[i];
+                autoConcreteByDate.set(d, this.getDailyProgressAutoConcreteMap(reportsByDate.get(d), seedItems, to));
+            }
             const baseWorksheet = workbook.worksheets[0];
             const templateModel = baseWorksheet ? JSON.parse(JSON.stringify(baseWorksheet.model)) : null;
             const getColLetter = (i) => i < 26 ? String.fromCharCode(65 + i) : 'A' + String.fromCharCode(65 + i - 26);
@@ -1456,10 +1574,13 @@ window.DailyProgressModule = {
                     });
 
                     // Item-wise quantities
+                    const autoConcrete = autoConcreteByDate.get(date);
                     seedItems.forEach((it, idx) => {
                         const targetRow = resolvedRows[idx];
                         if (!targetRow) return;
-                        const q = this.getDailyProgressMaterialQuantity(it, r?.quantities);
+                        const manualQ = this.getDailyProgressMaterialQuantity(it, r?.quantities);
+                        const autoQ = (autoConcrete && autoConcrete.get(String(it.id))) || 0;
+                        const q = Math.round(((manualQ || 0) + autoQ) * 1000) / 1000;
                         if (q && q > 0) {
                             dayMaterialTotals[i] += q;
                             const qCell = ws.getCell(colLetter + targetRow);
@@ -1492,7 +1613,10 @@ window.DailyProgressModule = {
                     if (targetRow > maxItemRow) maxItemRow = targetRow;
                     const totalConsumedInChunk = chunk.reduce((sum, d) => {
                         const rep = reportsByDate.get(d);
-                        return sum + this.getDailyProgressMaterialQuantity(it, rep?.quantities);
+                        const manualQ = this.getDailyProgressMaterialQuantity(it, rep?.quantities);
+                        const autoConcrete = autoConcreteByDate.get(d);
+                        const autoQ = (autoConcrete && autoConcrete.get(String(it.id))) || 0;
+                        return sum + (manualQ || 0) + autoQ;
                     }, 0);
                     grandTotalMaterials += totalConsumedInChunk;
                     const stock = !it.savedUnitConflict && typeof this.getDailyProgressItemStock === 'function' ? this.getDailyProgressItemStock(it, to) : null;
@@ -1821,7 +1945,12 @@ window.DailyProgressModule = {
     getDailyProgressExportQty(itemId, date) {
         const rep = this.getDailyProgressDayReport(date);
         const item = this.dailyProgressSeedItems?.find(row => String(row.id) === String(itemId)) || { id: itemId };
-        return this.getDailyProgressMaterialQuantity(item, rep?.quantities);
+        const manualQ = this.getDailyProgressMaterialQuantity(item, rep?.quantities);
+        if (manualQ === null) return null;
+        const asOf = this.dailyProgressExportTo || this.dailyProgressDate;
+        const autoMap = this.getDailyProgressAutoConcreteMap(rep, this.dailyProgressSeedItems || [], asOf);
+        const autoQ = autoMap.get(String(itemId)) || 0;
+        return Math.round((manualQ + autoQ) * 1000) / 1000;
     },
 
     _getDailyProgressExportTotalsMap() {
@@ -1830,28 +1959,37 @@ window.DailyProgressModule = {
         const from = this.dailyProgressExportFrom || '';
         const to = this.dailyProgressExportTo || '';
         const reports = (this.dailyProgressData && this.dailyProgressData.reports) || [];
+        const cfgKey = JSON.stringify(this.getDailyProgressConcreteRatioConfig());
         const now = Date.now();
         const memo = _getDpMemo(this);
         const cache = memo.totals;
-        if (cache && cache.cid === cid && cache.locKey === locKey && cache.from === from && cache.to === to && cache.reports === reports && cache.len === reports.length && (now - cache.ts) < 250) {
+        if (cache && cache.cid === cid && cache.locKey === locKey && cache.from === from && cache.to === to && cache.cfgKey === cfgKey && cache.reports === reports && cache.len === reports.length && (now - cache.ts) < 250) {
             return cache.totals;
         }
         const days = this.getDailyProgressExportDays();
         const reportMap = this._getDailyProgressExportReportMap();
+        const items = this.dailyProgressSeedItems || [];
+        const asOf = to || this.dailyProgressDate;
         const totals = new Map();
         for (let i = 0; i < days.length; i++) {
             const rep = reportMap.get(days[i]);
-            if (!rep || !rep.quantities) continue;
-            const entries = Object.entries(rep.quantities);
-            for (let j = 0; j < entries.length; j++) {
-                const val = Number(entries[j][1]) || 0;
-                if (val > 0) {
-                    const key = String(entries[j][0]);
-                    totals.set(key, (totals.get(key) || 0) + val);
+            if (!rep) continue;
+            if (rep.quantities) {
+                const entries = Object.entries(rep.quantities);
+                for (let j = 0; j < entries.length; j++) {
+                    const val = Number(entries[j][1]) || 0;
+                    if (val > 0) {
+                        const key = String(entries[j][0]);
+                        totals.set(key, (totals.get(key) || 0) + val);
+                    }
                 }
             }
+            const autoMap = this.getDailyProgressAutoConcreteMap(rep, items, asOf);
+            for (const [k, v] of autoMap.entries()) {
+                if (v > 0) totals.set(k, Math.round(((totals.get(k) || 0) + v) * 1000) / 1000);
+            }
         }
-        memo.totals = { cid, locKey, from, to, reports, len: reports.length, ts: now, totals };
+        memo.totals = { cid, locKey, from, to, cfgKey, reports, len: reports.length, ts: now, totals };
         return totals;
     },
 

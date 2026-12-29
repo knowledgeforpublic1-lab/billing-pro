@@ -2614,6 +2614,7 @@
                                     </select>
                                 </div>
 
+                                <button type="button" class="btn btn-secondary" @click="openDailyProgressConcreteRatioModal" title="Admin: M15 Concrete (Cement / Sand / Aggregate) auto-ratio settings" style="font-size: 0.69rem; padding: 3px 8px; font-weight: 700; white-space: nowrap;">⚙️ M15 Ratio</button>
                                 <button type="button" class="btn btn-secondary" @click="openDailyProgressAddRowModal" title="Admin: Sheet me nayi material row add karein" style="font-size: 0.69rem; padding: 3px 8px; font-weight: 700; white-space: nowrap;">➕ Add Row</button>
                                 <button type="button" class="btn" :class="dailyProgressExportEditMode ? 'btn-primary' : 'btn-secondary'" :disabled="dailyProgressBusy" @click="toggleDailyProgressExportEditMode" title="Admin: Sheet me quantity edit karein" style="font-size: 0.69rem; padding: 3px 8px; font-weight: 700; white-space: nowrap;">{{ dailyProgressBusy && dailyProgressExportEditMode ? '⏳ Saving...' : (dailyProgressExportEditMode ? '✅ Done' : '✏️ Edit Qty') }}</button>
                                 <button v-if="dailyProgressExportDirtyDates && dailyProgressExportDirtyDates.length" type="button" class="btn btn-primary" :disabled="dailyProgressBusy" @click="saveDailyProgressExportEdits" style="font-size: 0.69rem; padding: 3px 9px; font-weight: 800; background: #16a34a; border-color: #15803d; white-space: nowrap;">💾 Save ({{ dailyProgressExportDirtyDates.length }})</button>
@@ -2629,6 +2630,57 @@
 
                         <p v-if="dailyProgressExportSaveError" role="alert" class="dp-export-save-error">{{ dailyProgressExportSaveError }}</p>
                         <p v-if="dailyProgressExportEditMode" class="dp-excel-edit-help" role="status">{{ dailyProgressBusy ? 'Saving changes… Please wait.' : 'Enter: next row · Shift+Enter: previous row · Arrow keys: move cells · Tab: next date · Done: save changes' }}</p>
+
+                        <!-- Admin M15 Concrete Ratio Modal -->
+                        <div v-if="dailyProgressConcreteModal && dailyProgressConcreteConfig" @click.self="dailyProgressConcreteModal = false"
+                             style="position: fixed; inset: 0; z-index: 9999; background: rgba(2, 6, 23, 0.72); display: flex; align-items: center; justify-content: center; padding: 16px;">
+                            <div style="width: 440px; max-width: 96vw; background: var(--bg-card, #1e293b); color: var(--text-main, #f8fafc); border: 1px solid var(--border-subtle, rgba(255,255,255,0.16)); border-radius: 12px; padding: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.45);">
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                                    <h3 style="margin: 0; font-size: 0.95rem; font-weight: 800;">⚙️ M15 (1:2:4) Auto Concrete Consumption</h3>
+                                    <button type="button" @click="dailyProgressConcreteModal = false" style="background: none; border: none; color: var(--text-muted, #94a3b8); font-size: 1.1rem; cursor: pointer;">✕</button>
+                                </div>
+                                <p style="margin: 0 0 10px; font-size: 0.74rem; color: var(--text-muted, #94a3b8); line-height: 1.4;">
+                                    Export Sheet aur Excel me <strong>Pole Erection</strong>, <strong>Muffing</strong>, aur <strong>Stay Pit</strong> se Cement, Sand aur Aggregate automatic calculate hokar manual entry me add hota hai.
+                                </p>
+                                <label style="display: flex; align-items: center; gap: 8px; font-size: 0.78rem; font-weight: 700; margin-bottom: 10px; cursor: pointer;">
+                                    <input type="checkbox" v-model="dailyProgressConcreteConfig.enabled">
+                                    <span>Enable Auto Concrete Calculation</span>
+                                </label>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.74rem; margin-bottom: 12px;">
+                                    <label style="display: flex; flex-direction: column; gap: 3px;">
+                                        <span>Pole Vol (CMT / Pole)</span>
+                                        <input type="number" step="0.001" min="0" v-model.number="dailyProgressConcreteConfig.poleConcreteVol" style="padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border-subtle, #475569); background: var(--bg-surface, #0f172a); color: var(--text-main, #fff);">
+                                    </label>
+                                    <label style="display: flex; flex-direction: column; gap: 3px;">
+                                        <span>Muffing Vol (CMT / Pole)</span>
+                                        <input type="number" step="0.001" min="0" v-model.number="dailyProgressConcreteConfig.muffingConcreteVol" style="padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border-subtle, #475569); background: var(--bg-surface, #0f172a); color: var(--text-main, #fff);">
+                                    </label>
+                                    <label style="display: flex; flex-direction: column; gap: 3px;">
+                                        <span>Stay Vol (CMT / Stay)</span>
+                                        <input type="number" step="0.001" min="0" v-model.number="dailyProgressConcreteConfig.stayConcreteVol" style="padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border-subtle, #475569); background: var(--bg-surface, #0f172a); color: var(--text-main, #fff);">
+                                    </label>
+                                    <label style="display: flex; flex-direction: column; gap: 3px;">
+                                        <span>Cement (Bags / CMT)</span>
+                                        <input type="number" step="0.01" min="0" v-model.number="dailyProgressConcreteConfig.cementBagsPerCmt" style="padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border-subtle, #475569); background: var(--bg-surface, #0f172a); color: var(--text-main, #fff);">
+                                    </label>
+                                    <label style="display: flex; flex-direction: column; gap: 3px;">
+                                        <span>M Sand (CMT / CMT)</span>
+                                        <input type="number" step="0.01" min="0" v-model.number="dailyProgressConcreteConfig.sandCmtPerCmt" style="padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border-subtle, #475569); background: var(--bg-surface, #0f172a); color: var(--text-main, #fff);">
+                                    </label>
+                                    <label style="display: flex; flex-direction: column; gap: 3px;">
+                                        <span>Aggregate (CMT / CMT)</span>
+                                        <input type="number" step="0.01" min="0" v-model.number="dailyProgressConcreteConfig.aggCmtPerCmt" style="padding: 5px 7px; border-radius: 6px; border: 1px solid var(--border-subtle, #475569); background: var(--bg-surface, #0f172a); color: var(--text-main, #fff);">
+                                    </label>
+                                </div>
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                                    <button type="button" class="btn btn-secondary" @click="resetDailyProgressConcreteRatioConfig()" style="font-size: 0.72rem; padding: 5px 10px;">Reset M15 Default</button>
+                                    <div style="display: flex; gap: 8px;">
+                                        <button type="button" class="btn btn-secondary" @click="dailyProgressConcreteModal = false" style="font-size: 0.72rem; padding: 5px 10px;">Cancel</button>
+                                        <button type="button" class="btn btn-primary" @click="saveDailyProgressConcreteRatioConfig(); dailyProgressConcreteModal = false" style="font-size: 0.72rem; padding: 5px 12px; font-weight: 800;">Save Ratio</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
 
                         <!-- Sheet Meta Header -->
                         <div class="dp-excel-meta-bar">
@@ -5217,10 +5269,10 @@
     <script defer src="js/sap-work-orders.js?v=20261206_audit_fix"></script>
     <script defer src="js/data/default-daily-progress.js?v=20261206_audit_fix"></script>
     <script defer src="js/share-link.js?v=20261206_audit_fix"></script>
-    <script defer src="js/daily-progress-edit-20261203.js?v=20261228_work_items"></script>
+    <script defer src="js/daily-progress-edit-20261203.js?v=20261229_concrete_m15"></script>
     <script defer src="js/daily-progress-access-edit-20261203.js?v=20261225_fast_boot"></script>
     <!-- Core Application (creates and mounts Vue app) -->
-    <script defer src="js/core/app-edit-20261203.js?v=20261228_work_items"></script>
+    <script defer src="js/core/app-edit-20261203.js?v=20261229_concrete_m15"></script>
 </body>
 
 </html>

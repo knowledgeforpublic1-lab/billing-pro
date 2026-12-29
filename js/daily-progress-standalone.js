@@ -506,9 +506,21 @@
             },
             exportItemTotals() {
                 const days = this.getExportDays(), result = new Map();
+                const autoHelper = window.DailyProgressModule && window.DailyProgressModule.getDailyProgressAutoConcreteMap;
+                const autoCtx = autoHelper ? {
+                    getDailyProgressConcreteDefaultConfig: window.DailyProgressModule.getDailyProgressConcreteDefaultConfig,
+                    getDailyProgressConcreteRatioConfig: window.DailyProgressModule.getDailyProgressConcreteRatioConfig,
+                    getDailyProgressItemStock: it => this.getItemStock(it)
+                } : null;
+                const autoByDay = autoCtx ? new Map(days.map(d => [d, autoHelper.call(autoCtx, this.exportReportsByDay.get(d), this.stockItems, this.exportTo)])) : null;
                 for (const item of this.stockItems) {
-                    const values = days.map(date => this.materialQuantity(item, this.exportReportsByDay.get(date)?.quantities));
-                    result.set(String(item.id), values.some(value => value === null) ? null : values.reduce((sum, value) => sum + value, 0));
+                    const values = days.map(date => {
+                        const manualQ = this.materialQuantity(item, this.exportReportsByDay.get(date)?.quantities);
+                        if (manualQ === null) return null;
+                        const autoQ = (autoByDay && autoByDay.get(date)?.get(String(item.id))) || 0;
+                        return Math.round((manualQ + autoQ) * 1000) / 1000;
+                    });
+                    result.set(String(item.id), values.some(value => value === null) ? null : Math.round(values.reduce((sum, value) => sum + value, 0) * 1000) / 1000);
                 }
                 return result;
             },
@@ -1651,7 +1663,19 @@
             getExportDayQty(itemId, date) {
                 const rep = this.getExportDayReport(date);
                 const item = this.exportMaterialsById.get(String(itemId)) || { id: itemId };
-                return this.materialQuantity(item, rep?.quantities);
+                const manualQ = this.materialQuantity(item, rep?.quantities);
+                if (manualQ === null) return null;
+                const autoHelper = window.DailyProgressModule && window.DailyProgressModule.getDailyProgressAutoConcreteMap;
+                let autoQ = 0;
+                if (autoHelper && rep) {
+                    const autoCtx = {
+                        getDailyProgressConcreteDefaultConfig: window.DailyProgressModule.getDailyProgressConcreteDefaultConfig,
+                        getDailyProgressConcreteRatioConfig: window.DailyProgressModule.getDailyProgressConcreteRatioConfig,
+                        getDailyProgressItemStock: it => this.getItemStock(it)
+                    };
+                    autoQ = autoHelper.call(autoCtx, rep, this.stockItems, this.exportTo).get(String(itemId)) || 0;
+                }
+                return Math.round((manualQ + autoQ) * 1000) / 1000;
             },
 
             getExportItemTotal(itemId) {

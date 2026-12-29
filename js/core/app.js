@@ -522,6 +522,8 @@
                 dailyProgressWorkItems: {},
                 dailyProgressCustomWorkCatalog: [],
                 dailyProgressWorkSearch: '',
+                dailyProgressConcreteModal: false,
+                dailyProgressConcreteConfig: null,
                 dailyProgressRemarks: '',
                 dailyProgressVersion: 0,
                 dailyProgressEnteredFilterMode: 'today',
