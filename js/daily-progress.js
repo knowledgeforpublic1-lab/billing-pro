@@ -1899,8 +1899,9 @@ window.DailyProgressModule = {
         return out;
     },
 
-    openDailyProgressReportFromHistory(rep) {
+    async openDailyProgressReportFromHistory(rep) {
         if (!rep) return;
+        const prevCid = this.dailyProgressContractorId;
         if (rep.contractorId) {
             const norm = typeof this.normContractorId === 'function' ? this.normContractorId(rep.contractorId) : String(rep.contractorId).toLowerCase();
             const matched = (this.dailyProgressContractors || []).find(c => c && (c.id === rep.contractorId || (typeof this.normContractorId === 'function' ? this.normContractorId(c.id) === norm || this.normContractorId(c.name) === norm : false)));
@@ -1921,8 +1922,11 @@ window.DailyProgressModule = {
         if (rep.date) {
             this.dailyProgressDate = rep.date;
         }
+        this._dpStockMemo = null;
+        this._dpMemo = null;
         const fullRange = this._getDailyProgressFullDateRange(this.dailyProgressContractorId, targetLoc);
         if (fullRange && fullRange.from && fullRange.to) {
+            this.dailyProgressExportPreset = 'custom';
             this.dailyProgressExportFrom = fullRange.from;
             this.dailyProgressExportTo = fullRange.to;
         } else if (rep.date) {
@@ -1931,15 +1935,35 @@ window.DailyProgressModule = {
                 const y = Number(normD.slice(0, 4));
                 const m = Number(normD.slice(5, 7));
                 const lastDay = new Date(y, m, 0).getDate();
+                this.dailyProgressExportPreset = 'custom';
                 this.dailyProgressExportFrom = normD.slice(0, 7) + '-01';
                 this.dailyProgressExportTo = normD.slice(0, 7) + '-' + String(lastDay).padStart(2, '0');
             }
         }
-        this.loadDailyProgressReportForDate(this.dailyProgressDate);
+        this.dailyProgressTab = 'download';
+        const cid = this.dailyProgressContractorId;
+        if (cid && (cid !== prevCid || !this.dailyProgressStockReady)) {
+            this.dailyProgressLoading = true;
+            try {
+                await Promise.all([
+                    typeof this.loadDailyProgressLocations === 'function' ? this.loadDailyProgressLocations() : Promise.resolve(),
+                    typeof this.loadDailyProgressStockForContractor === 'function' ? this.loadDailyProgressStockForContractor(cid) : Promise.resolve()
+                ]);
+                this.dailyProgressStockReady = true;
+            } catch (_) {
+            } finally {
+                this.dailyProgressLoading = false;
+            }
+        }
+        this._dpStockMemo = null;
+        this._dpMemo = null;
+        await this.loadDailyProgressReportForDate(this.dailyProgressDate);
         if (typeof this.refreshDailyProgressStatus === 'function') {
             Promise.resolve(this.refreshDailyProgressStatus(false)).catch(() => { });
         }
-        this.dailyProgressTab = 'download';
+        this._dpStockMemo = null;
+        this._dpMemo = null;
+        if (typeof this.$forceUpdate === 'function') this.$forceUpdate();
     },
 
     getDailyProgressExportQty(itemId, date) {
